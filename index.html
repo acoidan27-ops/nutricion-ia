@@ -93,6 +93,7 @@ textarea{resize:vertical;min-height:90px}
 .unit input{padding-right:52px}
 .unit span{position:absolute;right:13px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips.kind{flex-wrap:nowrap}.chips.kind label{flex:1}.chips.kind span{width:100%}
 .chips label{margin:0;font-weight:600}
 .chips input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;pointer-events:none}
 .chips span{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 14px;border:1px solid var(--field-line);border-radius:12px;background:var(--field);cursor:pointer;user-select:none;transition:background .12s,border-color .12s;text-align:center}
@@ -162,7 +163,7 @@ textarea{resize:vertical;min-height:90px}
 .macro .top span:last-child{color:var(--muted);font-weight:600}
 .meter{height:9px;border-radius:9px;background:var(--green-soft);overflow:hidden;margin-top:5px}
 .meter i{display:block;height:100%;border-radius:9px;max-width:100%}
-.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .quick .btn{flex-direction:column;gap:2px;padding:10px 6px;font-size:14px;min-height:64px}
 .quick .btn b{font-size:20px;line-height:1}
 .chart{display:flex;gap:8px;align-items:flex-end;justify-content:space-around;padding-top:8px}
@@ -201,6 +202,7 @@ textarea{resize:vertical;min-height:90px}
   </article>
   <div class="quick" style="margin-top:14px">
     <button class="btn" type="button" data-add="food"><b>+</b>Comida</button>
+    <button class="btn" type="button" data-add="drink"><b>+</b>Bebida</button>
     <button class="btn" type="button" data-add="ex"><b>+</b>Ejercicio</button>
     <button class="btn secondary" type="button" data-go="registro"><b>✎</b>Diario</button>
   </div>
@@ -306,7 +308,7 @@ textarea{resize:vertical;min-height:90px}
   <div class="totals" id="foodTotals"></div>
   <p class="sub" id="sugarLine" hidden style="margin:-6px 0 14px;font-size:13px"></p>
   <article class="card"><div id="meals"></div>
-    <div class="tools"><button class="btn" type="button" data-add="food">Añadir comida</button><button class="btn outline" type="button" id="copyYesterday">Copiar comidas de ayer</button></div>
+    <div class="tools"><button class="btn" type="button" data-add="food">Añadir comida</button><button class="btn" type="button" data-add="drink">Añadir bebida</button><button class="btn outline" type="button" id="copyYesterday">Copiar comidas de ayer</button></div>
   </article>
 </section>
 
@@ -669,7 +671,8 @@ dialog::backdrop{background:rgba(8,20,15,.5)}
       <div class="hscroll"><div class="chips" id="mealChips"></div></div>
       <div class="segtabs" role="tablist"><button type="button" role="tab" id="ftMine" aria-selected="true">Buscar alimento</button><button type="button" role="tab" id="ftQuick" aria-selected="false">Entrada rápida</button></div>
       <div id="fpMine">
-        <input id="fdSearch" type="search" placeholder="Buscar: café, pan, plátano, pollo…" autocomplete="off" aria-label="Buscar alimento">
+        <div class="chips kind" style="margin-bottom:10px"><label><input type="radio" name="fdkind" value="food"><span>Comidas</span></label><label><input type="radio" name="fdkind" value="drink"><span>Bebidas</span></label></div>
+        <input id="fdSearch" type="search" placeholder="Buscar comida: pan, plátano, pollo, huevo…" autocomplete="off" aria-label="Buscar">
         <ul class="picklist" id="fdList"></ul>
         <div class="picked" id="fdPicked" hidden>
           <h3 id="fdName"></h3>
@@ -1369,12 +1372,12 @@ const COMMON=[
 ["c169100", "Zumo de naranja envasado", "Bebidas", 208.0, "1 vaso (200 ml)", 49.0, 0.68, 11.54, 0.12, "USDA FoodData Central 169100 · Orange juice, chilled, includes from concentrate", 8.31, 200, 1.04],
 ["c167771", "Zumo de manzana envasado", "Bebidas", 208.0, "1 vaso (200 ml)", 46.0, 0.1, 11.3, 0.13, "USDA FoodData Central 167771 · Apple juice, canned or bottled, unsweetened, with added ascorbic acid", 9.62, 200, 1.04],
 ["c168187", "Zumo de piña envasado", "Bebidas", 208.0, "1 vaso (200 ml)", 53.0, 0.36, 12.87, 0.12, "USDA FoodData Central 168187 · Pineapple juice, canned or bottled, unsweetened, with added ascorbic acid", 9.98, 200, 1.04],
-["c174852", "Refresco de cola", "Bebidas", 343.2, "1 lata (330 ml)", 42.0, 0.0, 10.36, 0.25, "USDA FoodData Central 174852 · Beverages, carbonated, cola, regular", 9.94, 330, 1.04],
+["c174852", "Refresco de cola (tipo Coca-Cola o Pepsi)", "Bebidas", 343.2, "1 lata (330 ml)", 42.0, 0.0, 10.36, 0.25, "USDA FoodData Central 174852 · Beverages, carbonated, cola, regular", 9.94, 330, 1.04],
 ["c173205", "Refresco de lima-limón", "Bebidas", 343.2, "1 lata (330 ml)", 41.0, 0.09, 10.42, 0.0, "USDA FoodData Central 173205 · Beverages, carbonated, lemon-lime soda, no caffeine", 10.38, 330, 1.04],
 ["c171869", "Tónica", "Bebidas", 206.0, "1 botellín (200 ml)", 34.0, 0.0, 8.8, 0.0, "USDA FoodData Central 171869 · Beverages, carbonated, tonic water", 8.8, 200, 1.03],
 ["c175108", "Bebida isotónica (ref. Powerade)", "Bebidas", 510.0, "1 botella (500 ml)", 32.0, 0.0, 7.84, 0.05, "USDA FoodData Central 175108 · Beverages, COCA-COLA, POWERADE, lemon-lime flavored, ready-to-drink", 6.11, 500, 1.02],
 ["c173210", "Bebida energética (ref. Red Bull)", "Bebidas", 260.0, "1 lata (250 ml)", 43.0, 0.46, 10.23, 0.0, "USDA FoodData Central 173210 · Beverages, Energy drink, RED BULL", 10.22, 250, 1.04],
-["c175099", "Refresco de cola sin azúcar", "Bebidas", 330.0, "1 lata (330 ml)", 2.0, 0.11, 0.29, 0.03, "USDA FoodData Central 175099 · Beverages, carbonated, low calorie, cola or pepper-type, with aspartame, contains caffeine", 0.0, 330, 1.0],
+["c175099", "Refresco de cola zero o light (tipo Coca-Cola Zero, Light o Pepsi Max)", "Bebidas", 330.0, "1 lata (330 ml)", 2.0, 0.11, 0.29, 0.03, "USDA FoodData Central 175099 · Beverages, carbonated, low calorie, cola or pepper-type, with aspartame, contains caffeine", 0.0, 330, 1.0],
 ["c168746", "Cerveza", "Bebidas", 333.3, "1 lata o tercio (330 ml)", 43.0, 0.46, 3.55, 0.0, "USDA FoodData Central 168746 · Alcoholic beverage, beer, regular, all", 0.0, 330, 1.01],
 ["c168746b", "Caña de cerveza", "Bebidas", 202.0, "1 caña (200 ml)", 43.0, 0.46, 3.55, 0.0, "USDA FoodData Central 168746 · Alcoholic beverage, beer, regular, all", 0.0, 200, 1.01],
 ["c173190", "Vino tinto", "Bebidas", 148.5, "1 copa (150 ml)", 85.0, 0.07, 2.61, 0.0, "USDA FoodData Central 173190 · Alcoholic beverage, wine, table, red", 0.62, 150, 0.99],
@@ -1405,15 +1408,17 @@ const COMMON=[
 const COMMON_FOODS=COMMON.map(([id,name,cat,g,por,kcal,p,c,f,src,s,ml,dens])=>({id,name,cat,g,por,kcal,p,c,f,src,s,ml,dens,drink:!!ml,base:'100g',common:true}));
 /* Azúcar añadido a una bebida: sobre de 7 g de azúcar blanco (USDA FoodData Central 169655, 387 kcal y 99,98 g de hidratos por 100 g). */
 const SOBRE_G=7,SUGAR={kcal:387,c:99.98};
-let fdSugar=0;
+let fdSugar=0,fdKind='food';
+function setFdKind(k){fdKind=k==='drink'?'drink':'food';setRadio('fdkind',fdKind);$('foodDlgTitle').textContent=fdKind==='drink'?'Añadir bebida':'Añadir comida';$('fdSearch').placeholder=fdKind==='drink'?'Buscar bebida: café, agua, cola zero, zumo…':'Buscar comida: pan, plátano, pollo, huevo…';$('qName').placeholder=fdKind==='drink'?'Ej. Batido de proteínas':'Ej. Bocadillo de tortilla'}
+document.querySelectorAll('input[name=fdkind]').forEach(r=>r.onchange=()=>{setFdKind(r.value);fdSel=null;$('fdPicked').hidden=true;renderFdList()});
 let fdMeal='Desayuno',fdSel=null,fdMode='mine',fdUnit='g';
 function defaultMeal(){const h=new Date().getHours();return h<11?'Desayuno':h<13?'Media mañana':h<17?'Almuerzo':h<20?'Merienda':'Cena'}
 $('mealChips').innerHTML=MEALS.map(m=>'<label><input type="radio" name="fdmeal" value="'+m+'"><span>'+m+'</span></label>').join('');
 document.querySelectorAll('input[name=fdmeal]').forEach(r=>r.onchange=()=>{fdMeal=r.value});
 function setFdMode(m){fdMode=m;$('ftMine').setAttribute('aria-selected',String(m==='mine'));$('ftQuick').setAttribute('aria-selected',String(m==='quick'));$('fpMine').hidden=m!=='mine';$('fpQuick').hidden=m!=='quick'}
 $('ftMine').onclick=()=>setFdMode('mine');$('ftQuick').onclick=()=>setFdMode('quick');
-function openFood(meal){
-  fdMeal=meal||defaultMeal();setRadio('fdmeal',fdMeal);fdSel=null;$('fdPicked').hidden=true;$('fdSearch').value='';
+function openFood(meal,kind){
+  setFdKind(kind);fdMeal=meal||defaultMeal();setRadio('fdmeal',fdMeal);fdSel=null;$('fdPicked').hidden=true;$('fdSearch').value='';
   ['qName','qKcal','qP','qC','qF'].forEach(i=>$(i).value='');status('fdStatus','');
   setFdMode('mine');renderFdList();$('foodDlg').showModal();
 }
@@ -1430,10 +1435,12 @@ function renderFdList(){
   const words=q.split(/\s+/).filter(Boolean),match=f=>words.every(w=>norm(f.name+' '+(f.cat||'')).includes(w));
   const mine=data.foods.filter(match).sort((a,b)=>a.name.localeCompare(b.name,'es'));
   const starts=f=>words.every(w=>norm(f.name).split(/[^a-z0-9ñ]+/).some(x=>x.startsWith(w)))?0:1;
-  const common=COMMON_FOODS.filter(match).map((f,i)=>[starts(f),i,f]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
+  const other=COMMON_FOODS.filter(f=>(fdKind==='drink')!==f.drink&&match(f)).length;
+  const common=COMMON_FOODS.filter(f=>(fdKind==='drink')===f.drink&&match(f)).map((f,i)=>[starts(f),i,f]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
   if(mine.length){ul.append(make('li','Mis alimentos','legend'));mine.slice(0,40).forEach(f=>ul.append(fdRow(f)))}
-  if(common.length){const h=make('li',q?'Alimentos comunes':'Alimentos comunes (valores aproximados)','legend');h.style.marginTop='12px';ul.append(h);common.slice(0,q?60:100).forEach(f=>ul.append(fdRow(f)))}
-  if(!mine.length&&!common.length)ul.append(make('li','Sin resultados. Prueba otra palabra, usa la entrada rápida o crea el alimento con su etiqueta.','empty'));
+  if(common.length){const h=make('li',(fdKind==='drink'?'Bebidas':'Comidas')+(q?'':' (valores aproximados)'),'legend');h.style.marginTop='12px';ul.append(h);common.slice(0,q?60:100).forEach(f=>ul.append(fdRow(f)))}
+  if(q&&other){const li=make('li'),b=make('button',other+(other>1?' resultados':' resultado')+' en '+(fdKind==='drink'?'Comidas':'Bebidas')+' ›','btn outline small-btn');b.type='button';b.style.width='100%';b.onclick=()=>{setFdKind(fdKind==='drink'?'food':'drink');renderFdList()};li.style.marginTop='10px';li.append(b);ul.append(li)}
+  else if(!mine.length&&!common.length)ul.append(make('li','Sin resultados. Prueba otra palabra, usa la entrada rápida o crea el alimento con su etiqueta.','empty'));
 }
 function setFdUnit(u){fdUnit=u;setRadio('fdunit',u);const ud=u==='rac'||fdSel?.base==='ud';const dr=!!fdSel?.drink;$('fdUnit').textContent=fdSel?.base==='ud'?'ud':u==='rac'?'rac.':dr?'ml':'g';$('fdQtyLbl').textContent=fdSel?.base==='ud'?'Unidades o raciones':u==='rac'?'Número de raciones ('+(dr?fdSel.por.replace(/ \((\d+) ml\)$/,' = $1 ml'):fdSel.por+' = '+fdSel.g+' g')+')':dr?'Cantidad en mililitros':'Cantidad en gramos';$('fdQty').value=ud?'1':String(fdSel?.common?(dr?fdSel.ml:fdSel.g):100);fdPreview()}
 document.querySelectorAll('input[name=fdunit]').forEach(r=>r.onchange=()=>setFdUnit(r.value));
@@ -1504,7 +1511,7 @@ $('exAdd').onclick=()=>{
   const l=dayLog(cur);setDay(cur,{food:l.food,ex:l.ex.concat(e)});
   $('exDlg').close();toast('✓ '+e.name+' · +'+int(exNet(e))+' kcal');renderAll();
 };
-document.querySelectorAll('[data-add]').forEach(b=>b.addEventListener('click',()=>b.dataset.add==='food'?openFood():openEx()));
+document.querySelectorAll('[data-add]').forEach(b=>b.addEventListener('click',()=>b.dataset.add==='ex'?openEx():openFood(undefined,b.dataset.add)));
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 document.querySelectorAll('[data-go-close]').forEach(b=>b.onclick=()=>{b.closest('dialog').close();tab(b.dataset.goClose);$('fName').focus()});
 document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close()}));
