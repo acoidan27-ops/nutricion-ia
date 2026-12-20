@@ -50,6 +50,8 @@ button{cursor:pointer}
 .hero{background:var(--hero);color:#fff;padding:calc(20px + env(safe-area-inset-top,0px)) 0 50px}
 .brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:19px}
 .mark{width:36px;height:36px;border-radius:11px;background:var(--lime);color:#152e27;display:grid;place-items:center;font-size:20px}
+.sync[data-state=ok]{color:var(--lime)}
+.sync[data-state=err]{color:#ffb4a8}
 .sync{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--hero-ink);background:rgba(255,255,255,.08);padding:5px 11px;border-radius:30px;white-space:nowrap}
 .hero h1{font-size:clamp(25px,5vw,40px);line-height:1.1;margin:20px 0 6px;letter-spacing:-.035em}
 .hero p{margin:0;color:var(--hero-ink)}
@@ -125,7 +127,7 @@ textarea{resize:vertical;min-height:90px}
 
 <header class="hero">
   <div class="wrap">
-    <div class="brand"><span class="mark" aria-hidden="true">✦</span> Nutrición IA <span class="sync" id="syncLabel">En este dispositivo</span></div>
+    <div class="brand"><span class="mark" aria-hidden="true">✦</span> Nutrición IA <span class="sync" id="syncLabel">Cargando…</span></div>
     <h1 id="heroTitle">Tu dieta, día a día.</h1>
     <p id="heroSub">Comidas, deporte y energía en un solo lugar.</p>
   </div>
@@ -917,49 +919,69 @@ try{const raw=localStorage.getItem(KEY);if(raw)data=normalize(JSON.parse(raw))}c
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(data));storageOK=true;return true}catch(e){storageOK=false;return false}}
 
 /* ---------- Sincronización con la cuenta (solo cuando la app se abre en Claude) ---------- */
-let db=null,col=null,synced=false;
-function metaDoc(){return {profile:data.profile,foods:data.foods,plan:data.plan,shopping:data.shopping}}
-function dayDoc(d){const r=data.records[d]||null,l=data.log[d]||{food:[],ex:[]};return (r||l.food.length||l.ex.length)?{record:r,food:l.food,ex:l.ex}:null}
-const queue=new Map();let flushing=false;
-function push(key){if(!col)return;queue.set(key,true);flush()}
+let col=null,synced=false;
+const dirty=new Set();
+function metaDoc(){return {profile:data.profile,foods:data.foods,plan:data.plan,shopping:data.shopping,updated:Date.now()}}
+function dayDoc(d){const r=data.records[d]||null,l=data.log[d]||{food:[],ex:[]};return (r||l.food.length||l.ex.length)?{record:r,food:l.food,ex:l.ex,updated:Date.now()}:null}
+const queue=new Set();let flushing=false,retryTimer=0;
+function push(key){queue.add(key);if(!col){dirty.add(key);return}flush()}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function flush(){
-  if(flushing||!col)return;flushing=true;
+  if(flushing||!col)return;flushing=true;let failed=false;
   try{
     while(queue.size){
-      const key=queue.keys().next().value;queue.delete(key);
-      const ref=col.doc(key);
+      const key=queue.values().next().value;
       const body=key==='meta'?metaDoc():dayDoc(key.slice(2));
-      try{body?await ref.set(JSON.parse(JSON.stringify(body))):await ref.delete()}catch(e){setSync('Sin conexión: guardado en el dispositivo')}
+      try{
+        const ref=col.doc(key);
+        if(body)await ref.set(JSON.parse(JSON.stringify(body)));else await ref.delete();
+        queue.delete(key);
+      }catch(e){
+        failed=true;const code=e?.code||'';
+        if(code==='invalid_argument'||code==='quota_exceeded'||code==='revoked'||code==='not_granted'){queue.delete(key);setSync(code==='quota_exceeded'?'Almacenamiento lleno':'No se pudo guardar en la cuenta','err');}
+        else setSync('Sin conexión · reintentando','warn');
+        break;
+      }
     }
-    if(synced)setSync('Guardado en tu cuenta');
   }finally{flushing=false}
+  if(!failed&&!queue.size&&synced)setSync('Guardado en tu cuenta','ok');
+  if(failed&&queue.size){clearTimeout(retryTimer);retryTimer=setTimeout(flush,8000)}
 }
-function setSync(t){$('syncLabel').textContent=t}
-function save(...keys){const ok=saveLocal();keys.forEach(push);return ok||!!col}
+function setSync(t,state){const el=$('syncLabel');el.textContent=(state==='ok'?'✓ ':'')+t;el.dataset.state=state||''}
+function save(...keys){const ok=saveLocal();keys.forEach(push);return ok||!!window.claude}
+async function waitClaude(){let top=false;try{top=window.self===window.top}catch(e){}if(top&&!window.claude?.use)return null;for(let i=0;i<60;i++){if(window.claude?.use)return window.claude;await sleep(250)}return null}
+function readAll(c){
+  return new Promise((res,rej)=>{
+    let done=false,un=null;
+    const t=setTimeout(()=>{if(!done)setSync('Conectando con tu cuenta…','warn')},10000);
+    un=c.onSnapshot(snap=>{if(done||snap.metadata?.fromCache)return;done=true;clearTimeout(t);try{un&&un()}catch(e){}res(snap)},err=>{if(done)return;done=true;clearTimeout(t);rej(err)});
+  });
+}
 async function startSync(){
-  if(!window.claude?.use)return;
+  const cl=await waitClaude();
+  if(!cl){setSync('Guardado en este móvil','warn');$('backupNotice').textContent='En esta versión los datos se guardan en este navegador. Exporta una copia de vez en cuando. Para guardarlos en tu cuenta, usa la app desde Claude.';return}
+  setSync('Conectando…','warn');
   try{
-    const [d,u]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);
-    if(!d||!u)return;
-    const id=await u.id();if(!id)return;
-    db=d;const c=db.collection('data/users/'+id);
-    setSync('Sincronizando…');
-    const timer=setTimeout(()=>setSync('Sin conexión: guardado en el dispositivo'),10000);
-    const snap=await c.get();clearTimeout(timer);
-    if(snap.metadata?.fromCache){setSync('Sin conexión: guardado en el dispositivo');return}
-    const remote={};snap.docs.forEach(s=>{remote[s.id]=s.data()});
+    const [d,u]=await Promise.all([cl.use('db'),cl.use('user')]);
+    if(!d||!u){setSync('Solo en este dispositivo','warn');return}
+    const id=await u.id();
+    if(!id){setSync('Inicia sesión para guardar en tu cuenta','warn');return}
+    const c=d.collection('data/users/'+id);
+    const snap=await readAll(c);
+    const remote={};snap.docs.forEach(s=>{if(s.exists)remote[s.id]=s.data()});
     const merged=JSON.parse(JSON.stringify(data));
-    if(remote.meta){const m=remote.meta;if(m.profile!==undefined)merged.profile=m.profile;if(Array.isArray(m.foods))merged.foods=m.foods;if(m.plan&&typeof m.plan==='object')merged.plan=m.plan;if(typeof m.shopping==='string')merged.shopping=m.shopping}
-    for(const [k,v] of Object.entries(remote)){if(!k.startsWith('d-'))continue;const date=k.slice(2);if(!validDate(date))continue;if(v.record)merged.records[date]=v.record;else delete merged.records[date];merged.log[date]={food:v.food||[],ex:v.ex||[]}}
+    if(remote.meta&&!dirty.has('meta')){const m=remote.meta;if(m.profile!==undefined)merged.profile=m.profile;if(Array.isArray(m.foods))merged.foods=m.foods;if(m.plan&&typeof m.plan==='object')merged.plan=m.plan;if(typeof m.shopping==='string')merged.shopping=m.shopping}
+    for(const [k,v] of Object.entries(remote)){if(!k.startsWith('d-')||dirty.has(k))continue;const date=k.slice(2);if(!validDate(date))continue;if(v.record)merged.records[date]=v.record;else delete merged.records[date];const l={food:v.food||[],ex:v.ex||[]};if(l.food.length||l.ex.length)merged.log[date]=l;else delete merged.log[date]}
     try{data=normalize(merged)}catch(e){}
     col=c;synced=true;saveLocal();
-    if(!remote.meta&&(data.profile||data.foods.length||Object.keys(data.plan).length||data.shopping))push('meta');
-    const dates=new Set([...Object.keys(data.records),...Object.keys(data.log)]);
-    dates.forEach(dt=>{if(!remote['d-'+dt])push('d-'+dt)});
-    setSync('Guardado en tu cuenta');
-    $('backupNotice').textContent='Tus datos se guardan en tu cuenta y los ves en cualquier dispositivo donde abras la app. Aun así, exporta una copia de vez en cuando.';
+    if(!remote.meta&&(data.profile||data.foods.length||Object.keys(data.plan).length||data.shopping))queue.add('meta');
+    new Set([...Object.keys(data.records),...Object.keys(data.log)]).forEach(dt=>{if(!remote['d-'+dt])queue.add('d-'+dt)});
+    dirty.forEach(k=>queue.add(k));dirty.clear();
+    setSync('Guardado en tu cuenta','ok');
+    $('backupNotice').textContent='Tus datos se guardan en tu cuenta y los ves en cualquier dispositivo donde abras la app en Claude. Aun así, exporta una copia de vez en cuando.';
     fillPlan();fillProfile();loadDate($('date').value||today());renderAll();
-  }catch(e){setSync('En este dispositivo')}
+    flush();
+  }catch(e){setSync('No se pudo conectar con tu cuenta','err');console.error('sync',e)}
 }
 
 /* ---------- Avisos y confirmaciones ---------- */
