@@ -41,8 +41,8 @@ Este repositorio es público y se reserva para código, plantillas vacías y doc
 ## Guardar en Google Sheets (versión web)
 
 1. Crea un proyecto en https://script.google.com y pega `google-sheets/Codigo.gs`.
-2. Cambia `CLAVE` por una clave larga y secreta.
-3. Ejecuta `preparar` una vez y acepta los permisos (crea la hoja «Nutrición IA · datos» en tu Drive).
+2. Ejecuta `preparar` una vez y acepta los permisos: crea la hoja «Nutrición IA · datos» en tu Drive y una clave secreta que verás en el registro.
+
 4. Implementar → Nueva implementación → Aplicación web · Ejecutar como: Yo · Acceso: Cualquier usuario.
 5. En la app: Más → Historial, copias y Google Sheets → pega la URL y la clave.
 

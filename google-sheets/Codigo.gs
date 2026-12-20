@@ -1,12 +1,12 @@
 /**
  * Nutrición IA · almacén en Google Sheets
  * Guarda los datos de la app en una hoja de cálculo de tu Google Drive.
- * 1) Cambia CLAVE por una clave larga y secreta (no la compartas).
+ * 1) Ejecuta la función «preparar» una vez: crea la hoja y una clave secreta
+ *    (la verás en el registro de ejecución; no la compartas).
  * 2) Implementar > Nueva implementación > Aplicación web:
  *    Ejecutar como: Yo · Quién tiene acceso: Cualquier usuario.
- * 3) En la app: Más > Historial y copias > Google Sheets, pega la URL y la clave.
+ * 3) En la app: Más > Historial, copias y Google Sheets: pega la URL y la clave.
  */
-const CLAVE = 'CAMBIA-ESTA-CLAVE';
 const HOJA = 'datos';
 const MAX_CELDA = 49000;
 
@@ -17,7 +17,8 @@ function doGet() {
 function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (err) { return salida({ ok: false, error: 'json' }); }
-  if (!req || req.clave !== CLAVE || CLAVE === 'CAMBIA-ESTA-CLAVE') return salida({ ok: false, error: 'clave' });
+  const clave = PropertiesService.getScriptProperties().getProperty('CLAVE');
+  if (!req || !clave || req.clave !== clave) return salida({ ok: false, error: 'clave' });
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
@@ -78,8 +79,15 @@ function abrirHoja() {
 
 /** Ejecuta esta función una vez desde el editor para crear la hoja y dar permisos. */
 function preparar() {
+  const props = PropertiesService.getScriptProperties();
+  let clave = props.getProperty('CLAVE');
+  if (!clave) {
+    clave = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    props.setProperty('CLAVE', clave);
+  }
   const hoja = abrirHoja();
   Logger.log('Hoja lista: ' + hoja.getParent().getUrl());
+  Logger.log('CLAVE: ' + clave);
 }
 
 function salida(obj) {
