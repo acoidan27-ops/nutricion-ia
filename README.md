@@ -36,3 +36,14 @@ Los datos se guardan en el navegador (`localStorage`, clave `nutricion-ia-v1`). 
 ## Privacidad y límites
 
 Este repositorio es público y se reserva para código, plantillas vacías y documentación. Evitar subir analíticas, fotos corporales, historiales médicos, contraseñas y registros personales. El historial Git conserva versiones. Los valores nutricionales deben tener fuente y unidad; no inventar cantidades ni valores ausentes. No sustituye una valoración sanitaria individualizada.
+
+
+## Guardar en Google Sheets (versión web)
+
+1. Crea un proyecto en https://script.google.com y pega `google-sheets/Codigo.gs`.
+2. Cambia `CLAVE` por una clave larga y secreta.
+3. Ejecuta `preparar` una vez y acepta los permisos (crea la hoja «Nutrición IA · datos» en tu Drive).
+4. Implementar → Nueva implementación → Aplicación web · Ejecutar como: Yo · Acceso: Cualquier usuario.
+5. En la app: Más → Historial, copias y Google Sheets → pega la URL y la clave.
+
+La clave solo se guarda en tu navegador, nunca en este repositorio.

@@ -127,7 +127,7 @@ textarea{resize:vertical;min-height:90px}
 
 <header class="hero">
   <div class="wrap">
-    <div class="brand"><span class="mark" aria-hidden="true">✦</span> Nutrición IA <span class="sync" id="syncLabel">Cargando…</span></div>
+    <div class="brand"><span class="mark" aria-hidden="true">✦</span> Nutrición IA <button type="button" class="sync" id="syncLabel" data-go="historial" style="border:0;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer">Cargando…</button></div>
     <h1 id="heroTitle">Tu dieta, día a día.</h1>
     <p id="heroSub">Comidas, deporte y energía en un solo lugar.</p>
   </div>
@@ -412,7 +412,7 @@ textarea{resize:vertical;min-height:90px}
       <li><button type="button" data-go="perfil"><span class="ic" aria-hidden="true">◎</span><span><b>Perfil y objetivos</b><small id="profileSummary">Calorías y macros que te tocan</small></span><span class="go" aria-hidden="true">›</span></button></li>
       <li><button type="button" data-go="alimentos"><span class="ic" aria-hidden="true">≡</span><span><b>Mis alimentos</b><small id="foodsSummary">Tu base de alimentos con sus valores</small></span><span class="go" aria-hidden="true">›</span></button></li>
       <li><button type="button" data-go="plan"><span class="ic" aria-hidden="true">▦</span><span><b>Menú semanal y compra</b><small>Planifica por turnos</small></span><span class="go" aria-hidden="true">›</span></button></li>
-      <li><button type="button" data-go="historial"><span class="ic" aria-hidden="true">↺</span><span><b>Historial y copias</b><small>Edita tu diario y guarda una copia</small></span><span class="go" aria-hidden="true">›</span></button></li>
+      <li><button type="button" data-go="historial"><span class="ic" aria-hidden="true">↺</span><span><b>Historial, copias y Google Sheets</b><small>Dónde se guardan tus datos</small></span><span class="go" aria-hidden="true">›</span></button></li>
       <li><button type="button" data-go="fuentes"><span class="ic" aria-hidden="true">i</span><span><b>Método y fuentes</b><small>De dónde salen los cálculos</small></span><span class="go" aria-hidden="true">›</span></button></li>
     </ul>
   </article>
@@ -546,6 +546,21 @@ textarea{resize:vertical;min-height:90px}
     <p class="notice" id="backupNotice">Tus datos se guardan en este navegador. Exporta una copia de vez en cuando y guárdala en un lugar seguro.</p>
     <div class="tools"><button class="btn secondary" id="export" type="button">Exportar copia</button><button class="btn outline" id="copyBackup" type="button">Copiar copia</button><button class="btn outline" id="importBtn" type="button">Importar copia</button><input id="importFile" type="file" accept=".json,application/json" hidden></div>
     <div class="status" id="backupStatus" role="status"></div>
+  </article>
+  <article class="card" id="sheetsCard"><h2>Guardar en Google Sheets</h2>
+    <div id="sheetsOff">
+      <p class="sub">Tus datos se guardan en una hoja de tu Google Drive. No se pierden aunque se borre el navegador, y los ves en cualquier móvil.</p>
+      <div class="fields">
+        <div class="field wide"><label for="sheetsUrl">URL de la aplicación web</label><input id="sheetsUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></div>
+        <div class="field wide"><label for="sheetsApiKey">Clave</label><input id="sheetsApiKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      </div>
+      <div class="tools"><button class="btn" type="button" id="sheetsConnect">Conectar</button></div>
+    </div>
+    <div id="sheetsOn" hidden>
+      <p class="notice" id="sheetsState" style="margin-bottom:0"></p>
+      <div class="tools"><button class="btn secondary" type="button" id="sheetsSync">Sincronizar ahora</button><button class="btn outline" type="button" id="sheetsOff2">Desconectar</button></div>
+    </div>
+    <div class="status" id="sheetsStatus" role="status"></div>
   </article>
 </section>
 
@@ -918,70 +933,102 @@ let data=empty(),storageOK=true;
 try{const raw=localStorage.getItem(KEY);if(raw)data=normalize(JSON.parse(raw))}catch(e){storageOK=false}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(data));storageOK=true;return true}catch(e){storageOK=false;return false}}
 
-/* ---------- Sincronización con la cuenta (solo cuando la app se abre en Claude) ---------- */
-let col=null,synced=false;
+/* ---------- Almacenamiento: cuenta de Claude o Google Sheets ---------- */
+const SHEETS_KEY='nutricion-ia-sheets';
+let backend=null,synced=false;
 const dirty=new Set();
 function metaDoc(){return {profile:data.profile,foods:data.foods,plan:data.plan,shopping:data.shopping,updated:Date.now()}}
 function dayDoc(d){const r=data.records[d]||null,l=data.log[d]||{food:[],ex:[]};return (r||l.food.length||l.ex.length)?{record:r,food:l.food,ex:l.ex,updated:Date.now()}:null}
 const queue=new Set();let flushing=false,retryTimer=0;
-function push(key){queue.add(key);if(!col){dirty.add(key);return}flush()}
+function push(key){queue.add(key);if(!backend){dirty.add(key);return}flush()}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function flush(){
-  if(flushing||!col)return;flushing=true;let failed=false;
+  if(flushing||!backend)return;flushing=true;let failed=false;
   try{
     while(queue.size){
-      const key=queue.values().next().value;
-      const body=key==='meta'?metaDoc():dayDoc(key.slice(2));
-      try{
-        const ref=col.doc(key);
-        if(body)await ref.set(JSON.parse(JSON.stringify(body)));else await ref.delete();
-        queue.delete(key);
-      }catch(e){
+      const keys=[...queue].slice(0,40),docs=keys.map(k=>({id:k,body:k==='meta'?metaDoc():dayDoc(k.slice(2))}));
+      try{await backend.write(docs);keys.forEach(k=>queue.delete(k))}
+      catch(e){
         failed=true;const code=e?.code||'';
-        if(code==='invalid_argument'||code==='quota_exceeded'||code==='revoked'||code==='not_granted'){queue.delete(key);setSync(code==='quota_exceeded'?'Almacenamiento lleno':'No se pudo guardar en la cuenta','err');}
+        if(['invalid_argument','quota_exceeded','revoked','not_granted','clave'].includes(code)){keys.forEach(k=>queue.delete(k));setSync(code==='clave'?'Clave de Google Sheets incorrecta':code==='quota_exceeded'?'Almacenamiento lleno':'No se pudo guardar','err')}
         else setSync('Sin conexión · reintentando','warn');
         break;
       }
     }
   }finally{flushing=false}
-  if(!failed&&!queue.size&&synced)setSync('Guardado en tu cuenta','ok');
-  if(failed&&queue.size){clearTimeout(retryTimer);retryTimer=setTimeout(flush,8000)}
+  if(!failed&&!queue.size&&synced)setSync(backend.okText,'ok');
+  if(failed&&queue.size){clearTimeout(retryTimer);retryTimer=setTimeout(flush,10000)}
 }
 function setSync(t,state){const el=$('syncLabel');el.textContent=(state==='ok'?'✓ ':'')+t;el.dataset.state=state||''}
-function save(...keys){const ok=saveLocal();keys.forEach(push);return ok||!!window.claude}
+function save(...keys){const ok=saveLocal();keys.forEach(push);return ok||!!backend}
 async function waitClaude(){let top=false;try{top=window.self===window.top}catch(e){}if(top&&!window.claude?.use)return null;for(let i=0;i<60;i++){if(window.claude?.use)return window.claude;await sleep(250)}return null}
-function readAll(c){
-  return new Promise((res,rej)=>{
-    let done=false,un=null;
-    const t=setTimeout(()=>{if(!done)setSync('Conectando con tu cuenta…','warn')},10000);
-    un=c.onSnapshot(snap=>{if(done||snap.metadata?.fromCache)return;done=true;clearTimeout(t);try{un&&un()}catch(e){}res(snap)},err=>{if(done)return;done=true;clearTimeout(t);rej(err)});
-  });
+
+/* Cuenta de Claude */
+async function claudeBackend(cl){
+  const [d,u]=await Promise.all([cl.use('db'),cl.use('user')]);
+  if(!d||!u)return null;
+  const id=await u.id();if(!id)return null;
+  const c=d.collection('data/users/'+id);
+  return {okText:'Guardado en tu cuenta',
+    getAll:()=>new Promise((res,rej)=>{let done=false,un=null;const t=setTimeout(()=>{if(!done)setSync('Conectando con tu cuenta…','warn')},10000);
+      un=c.onSnapshot(snap=>{if(done||snap.metadata?.fromCache)return;done=true;clearTimeout(t);try{un&&un()}catch(e){}const r={};snap.docs.forEach(x=>{if(x.exists)r[x.id]=x.data()});res(r)},err=>{if(done)return;done=true;clearTimeout(t);rej(err)})}),
+    write:async docs=>{for(const d of docs){const ref=c.doc(d.id);d.body?await ref.set(JSON.parse(JSON.stringify(d.body))):await ref.delete()}}};
+}
+
+/* Google Sheets (Apps Script) */
+function sheetsConfig(){try{const c=JSON.parse(localStorage.getItem(SHEETS_KEY)||'null');return c&&/^https:\/\/script\.google(usercontent)?\.com\//.test(c.url)&&c.key?c:null}catch(e){return null}}
+async function sheetsCall(cfg,body){
+  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),30000);
+  try{
+    const r=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({clave:cfg.key,...body}),signal:ctl.signal,redirect:'follow'});
+    const j=await r.json();
+    if(!j.ok){const e=new Error(j.error||'error');e.code=j.error==='clave'?'clave':'unavailable';throw e}
+    return j;
+  }catch(e){if(!e.code)e.code='unavailable';throw e}finally{clearTimeout(t)}
+}
+function sheetsBackend(cfg){
+  return {okText:'Guardado en Google Sheets',getAll:async()=>(await sheetsCall(cfg,{action:'get'})).docs||{},write:docs=>sheetsCall(cfg,{action:'put',docs:JSON.parse(JSON.stringify(docs))})};
+}
+
+function mergeRemote(remote){
+  const merged=JSON.parse(JSON.stringify(data));
+  if(remote.meta&&!dirty.has('meta')){const m=remote.meta;if(m.profile!==undefined)merged.profile=m.profile;if(Array.isArray(m.foods))merged.foods=m.foods;if(m.plan&&typeof m.plan==='object')merged.plan=m.plan;if(typeof m.shopping==='string')merged.shopping=m.shopping}
+  for(const [k,v] of Object.entries(remote)){if(!k.startsWith('d-')||dirty.has(k)||!v)continue;const date=k.slice(2);if(!validDate(date))continue;if(v.record)merged.records[date]=v.record;else delete merged.records[date];const l={food:v.food||[],ex:v.ex||[]};if(l.food.length||l.ex.length)merged.log[date]=l;else delete merged.log[date]}
+  try{data=normalize(merged)}catch(e){}
+}
+async function connect(be){
+  const remote=await be.getAll();
+  mergeRemote(remote);
+  backend=be;synced=true;saveLocal();
+  if(!remote.meta&&(data.profile||data.foods.length||Object.keys(data.plan).length||data.shopping))queue.add('meta');
+  new Set([...Object.keys(data.records),...Object.keys(data.log)]).forEach(dt=>{if(!remote['d-'+dt])queue.add('d-'+dt)});
+  dirty.forEach(k=>queue.add(k));dirty.clear();
+  setSync(be.okText,'ok');
+  fillPlan();fillProfile();loadDate($('date').value||today());renderAll();
+  await flush();
 }
 async function startSync(){
   const cl=await waitClaude();
-  if(!cl){setSync('Guardado en este móvil','warn');$('backupNotice').textContent='En esta versión los datos se guardan en este navegador. Exporta una copia de vez en cuando. Para guardarlos en tu cuenta, usa la app desde Claude.';return}
-  setSync('Conectando…','warn');
   try{
-    const [d,u]=await Promise.all([cl.use('db'),cl.use('user')]);
-    if(!d||!u){setSync('Solo en este dispositivo','warn');return}
-    const id=await u.id();
-    if(!id){setSync('Inicia sesión para guardar en tu cuenta','warn');return}
-    const c=d.collection('data/users/'+id);
-    const snap=await readAll(c);
-    const remote={};snap.docs.forEach(s=>{if(s.exists)remote[s.id]=s.data()});
-    const merged=JSON.parse(JSON.stringify(data));
-    if(remote.meta&&!dirty.has('meta')){const m=remote.meta;if(m.profile!==undefined)merged.profile=m.profile;if(Array.isArray(m.foods))merged.foods=m.foods;if(m.plan&&typeof m.plan==='object')merged.plan=m.plan;if(typeof m.shopping==='string')merged.shopping=m.shopping}
-    for(const [k,v] of Object.entries(remote)){if(!k.startsWith('d-')||dirty.has(k))continue;const date=k.slice(2);if(!validDate(date))continue;if(v.record)merged.records[date]=v.record;else delete merged.records[date];const l={food:v.food||[],ex:v.ex||[]};if(l.food.length||l.ex.length)merged.log[date]=l;else delete merged.log[date]}
-    try{data=normalize(merged)}catch(e){}
-    col=c;synced=true;saveLocal();
-    if(!remote.meta&&(data.profile||data.foods.length||Object.keys(data.plan).length||data.shopping))queue.add('meta');
-    new Set([...Object.keys(data.records),...Object.keys(data.log)]).forEach(dt=>{if(!remote['d-'+dt])queue.add('d-'+dt)});
-    dirty.forEach(k=>queue.add(k));dirty.clear();
-    setSync('Guardado en tu cuenta','ok');
-    $('backupNotice').textContent='Tus datos se guardan en tu cuenta y los ves en cualquier dispositivo donde abras la app en Claude. Aun así, exporta una copia de vez en cuando.';
-    fillPlan();fillProfile();loadDate($('date').value||today());renderAll();
-    flush();
-  }catch(e){setSync('No se pudo conectar con tu cuenta','err');console.error('sync',e)}
+    if(cl){
+      setSync('Conectando…','warn');
+      const be=await claudeBackend(cl);
+      if(be){$('sheetsCard').hidden=true;$('backupNotice').textContent='Tus datos se guardan en tu cuenta y los ves en cualquier dispositivo donde abras la app en Claude. Aun así, exporta una copia de vez en cuando.';await connect(be);return}
+    }
+    const cfg=sheetsConfig();
+    if(cfg){setSync('Conectando con Google Sheets…','warn');await connect(sheetsBackend(cfg));renderSheets();return}
+    setSync('Guardado solo en este móvil','warn');
+    $('backupNotice').textContent='Ahora mismo tus datos solo están en este navegador. Conéctalo a Google Sheets para no perderlos.';
+  }catch(e){
+    setSync(e?.code==='clave'?'Clave de Google Sheets incorrecta':'Sin conexión · guardado en el móvil','err');console.error('sync',e);
+    if(sheetsConfig()&&e?.code!=='clave')setTimeout(startSync,15000);
+  }
+  renderSheets();
+}
+function renderSheets(){
+  const cfg=sheetsConfig(),on=!!cfg;
+  $('sheetsOff').hidden=on;$('sheetsOn').hidden=!on;
+  if(on)$('sheetsState').textContent=backend?'Conectado. Cada cambio se guarda en tu hoja de Google.':'Configurado, pero ahora no conecta. Se reintentará solo.';
 }
 
 /* ---------- Avisos y confirmaciones ---------- */
@@ -1574,11 +1621,33 @@ function renderAll(){
 }
 
 /* ---------- Inicio ---------- */
+function readSheetsLink(){const h=location.hash;if(h.startsWith('#sheets=')){try{const c=JSON.parse(decodeURIComponent(escape(atob(h.slice(8))))),cfg=checkSheets(c.url,c.key);if(cfg&&storeSheets(cfg))toast('Google Sheets configurado')}catch(e){}try{history.replaceState(null,'',location.pathname+'#hoy')}catch(e){}}}
+readSheetsLink();
 loadDate(today());fillPlan();fillProfile();
 const start=location.hash.slice(1);
 tab(VIEWS.includes(start)?start:(data.profile?'hoy':'hoy'));
 if(!storageOK)status('saveStatus','No se pudo acceder al almacenamiento del navegador. Exporta copias.',true);
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(VIEWS.includes(h))tab(h)});
+function checkSheets(url,key){
+  url=String(url||'').trim();key=String(key||'').trim();
+  if(!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)){status('sheetsStatus','La URL debe empezar por https://script.google.com/',true);return null}
+  if(key.length<8){status('sheetsStatus','Escribe la clave.',true);return null}
+  return {url,key};
+}
+function storeSheets(cfg){try{localStorage.setItem(SHEETS_KEY,JSON.stringify(cfg));return true}catch(e){return false}}
+$('sheetsConnect').onclick=async()=>{
+  const cfg=checkSheets($('sheetsUrl').value,$('sheetsApiKey').value);if(!cfg)return;
+  status('sheetsStatus','Conectando…');
+  try{await sheetsCall(cfg,{action:'get'});}
+  catch(e){status('sheetsStatus',e?.code==='clave'?'La clave no coincide con la del script.':'No se pudo conectar. Revisa la URL y que la aplicación web tenga acceso «Cualquier usuario».',true);return}
+  if(!storeSheets(cfg)){status('sheetsStatus','El navegador no deja guardar la configuración.',true);return}
+  try{backend=null;await connect(sheetsBackend(cfg));status('sheetsStatus','Conectado.');toast('✓ Conectado a Google Sheets');$('sheetsApiKey').value=''}
+  catch(e){status('sheetsStatus','Conectado, pero no se pudo sincronizar ahora. Se reintentará.',true)}
+  renderSheets();
+};
+$('sheetsSync').onclick=async()=>{const cfg=sheetsConfig();if(!cfg)return;status('sheetsStatus','Sincronizando…');try{backend=null;await connect(sheetsBackend(cfg));status('sheetsStatus','Sincronizado.')}catch(e){status('sheetsStatus','No se pudo conectar ahora. Tus datos siguen en el móvil.',true)}renderSheets()};
+$('sheetsOff2').onclick=async()=>{if(!await ask('¿Desconectar Google Sheets? Tus datos siguen en la hoja y en este móvil, pero los cambios nuevos ya no se guardarán en la hoja.','Desconectar'))return;try{localStorage.removeItem(SHEETS_KEY)}catch(e){}backend=null;synced=false;setSync('Guardado solo en este móvil','warn');renderSheets()};
+renderSheets();
 startSync();
 }
 </script>
