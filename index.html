@@ -206,6 +206,7 @@ textarea{resize:vertical;min-height:90px}
     <button class="btn" type="button" data-add="ex"><b>+</b>Ejercicio</button>
     <button class="btn secondary" type="button" data-go="registro"><b>✎</b>Diario</button>
   </div>
+  <button class="btn outline" type="button" data-report style="width:100%;margin-top:10px">Descargar informe del día (PDF)</button>
   <style>
   .range{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:22px 0 12px}
   .range h2{margin:0;font-size:21px;letter-spacing:-.02em}
@@ -412,6 +413,7 @@ textarea{resize:vertical;min-height:90px}
 <section id="mas" class="section" role="tabpanel" aria-labelledby="tab-mas" hidden>
   <article class="card">
     <ul class="menu-list">
+      <li><button type="button" data-report><span class="ic" aria-hidden="true">⇩</span><span><b>Informe del día en PDF</b><small>Calorías, déficit, comidas, puntos fuertes y carencias</small></span><span class="go" aria-hidden="true">›</span></button></li>
       <li><button type="button" data-go="perfil"><span class="ic" aria-hidden="true">◎</span><span><b>Perfil y objetivos</b><small id="profileSummary">Calorías y macros que te tocan</small></span><span class="go" aria-hidden="true">›</span></button></li>
       <li><button type="button" data-go="alimentos"><span class="ic" aria-hidden="true">≡</span><span><b>Mis alimentos</b><small id="foodsSummary">Tu base de alimentos con sus valores</small></span><span class="go" aria-hidden="true">›</span></button></li>
       <li><button type="button" data-go="plan"><span class="ic" aria-hidden="true">▦</span><span><b>Menú semanal y compra</b><small>Planifica por turnos</small></span><span class="go" aria-hidden="true">›</span></button></li>
@@ -1690,6 +1692,174 @@ $('sheetsSync').onclick=async()=>{const cfg=sheetsConfig();if(!cfg)return;status
 $('sheetsOff2').onclick=async()=>{if(!await ask('¿Desconectar Google Sheets? Tus datos siguen en la hoja y en este móvil, pero los cambios nuevos ya no se guardarán en la hoja.','Desconectar'))return;try{localStorage.removeItem(SHEETS_KEY)}catch(e){}backend=null;synced=false;setSync('Guardado solo en este móvil','warn');renderSheets()};
 renderSheets();
 startSync();
+
+/* ---------- Informe diario en PDF ---------- */
+function loadJsPDF(){
+  if(window.jspdf)return Promise.resolve(window.jspdf.jsPDF);
+  return new Promise((res,rej)=>{const s=document.createElement('script');s.src='vendor/jspdf.umd.min.js';s.onload=()=>window.jspdf?res(window.jspdf.jsPDF):rej(new Error('jsPDF'));s.onerror=()=>rej(new Error('No se pudo cargar el generador de PDF. Revisa la conexión.'));document.head.append(s)});
+}
+const baseName=n=>n.replace(/ \+ \d+ sobres? de azúcar$/,'');
+function foodInfo(i){const n=baseName(i.name);return COMMON_FOODS.find(f=>f.name===n)||null}
+const ALCOHOL=/cerveza|vino|caña/i;
+function dayReport(d){
+  const p=data.profile,l=dayLog(d),e=eaten(d),t=targets(d),r=data.records[d]||{};
+  const sug=l.food.reduce((a,i)=>a+(i.s||0),0),sugKnown=l.food.some(i=>i.s!=null);
+  let fv=0,drinkMl=0,drinkKcal=0,waterMl=0,alcKcal=0,freeSug=0;
+  for(const i of l.food){
+    const f=foodInfo(i),added=(i.name.match(/\+ (\d+) sobres? de azúcar$/)||[])[1];
+    if(added)freeSug+=Number(added)*SOBRE_G;
+    if(!f)continue;
+    if((f.cat==='Fruta'||f.cat==='Verdura')&&i.unit==='g'&&f.name!=='Aguacate')fv+=i.qty;
+    if(i.unit==='ml'){drinkMl+=i.qty;drinkKcal+=i.kcal;if(/^Agua/.test(f.name))waterMl+=i.qty}
+    if(ALCOHOL.test(f.name))alcKcal+=i.kcal;
+    if(f.cat==='Bebidas'&&/Zumo|Refresco de cola \(|lima-limón|Tónica|isotónica|energética/.test(f.name)&&i.s)freeSug+=i.s-(added?Number(added)*SOBRE_G:0);
+    if(['Azúcar','Miel','Mermelada'].includes(f.name))freeSug+=i.s||0;
+  }
+  const maint=t?t.base+t.ex:null;
+  const rep={d,p,l,e,t,r,sug,sugKnown,fv,drinkMl,drinkKcal,waterMl,alcKcal,freeSug,maint};
+  rep.left=t?t.kcal-e.kcal:null;
+  rep.realDef=t&&e.kcal>0?(maint-e.kcal)/maint*100:null;
+  rep.pct=t?e.kcal/t.kcal*100:null;
+  const pros=[],cons=[];
+  const meals=MEALS.filter(m=>l.food.some(i=>i.meal===m));
+  if(!l.food.length)cons.push('No hay comidas anotadas este día. El informe solo es útil si registras todo lo que comes y bebes.');
+  if(t&&l.food.length){
+    if(e.kcal<t.bmr)cons.push('Has anotado '+int(e.kcal)+' kcal, menos que tu metabolismo basal ('+int(t.bmr)+' kcal). Si el día está completo, es demasiado poco: comer así a menudo hace perder músculo y energía. Si falta algo por anotar, añádelo.');
+    else if(rep.pct<90)cons.push('Te quedan '+int(rep.left)+' kcal para llegar al objetivo ('+fmt(rep.pct,0)+' % cumplido). Si el día ya ha terminado, el déficit real ('+fmt(rep.realDef,0)+' %) es mayor del previsto ('+p.goal+' %).');
+    else if(rep.pct<=105)pros.push('Calorías ajustadas al objetivo: '+fmt(rep.pct,0)+' % de lo previsto, con un déficit real del '+fmt(rep.realDef,0)+' % sobre tu mantenimiento.');
+    else if(rep.pct<=115)cons.push('Te has pasado '+int(-rep.left)+' kcal del objetivo ('+fmt(rep.pct,0)+' %). Un día así no cambia el resultado; lo que cuenta es la media de la semana.');
+    else cons.push('Exceso de '+int(-rep.left)+' kcal sobre el objetivo ('+fmt(rep.pct,0)+' %).'+(e.kcal>maint?' Hoy has comido por encima de tu mantenimiento, así que no ha habido déficit.':''));
+    const pp=e.p/t.prot*100,gkg=e.p/p.weight;
+    if(pp>=90)pros.push('Proteína suficiente: '+int(e.p)+' g ('+fmt(gkg)+' g por kg de peso), el '+fmt(pp,0)+' % de tu objetivo. Ayuda a conservar el músculo durante el déficit.');
+    else{const falta=t.prot-e.p;cons.push('Falta proteína: '+int(e.p)+' de '+int(t.prot)+' g ('+fmt(gkg)+' g/kg). Te faltan unos '+int(falta)+' g. Ejemplos: '+protIdeas(falta)+'.')}
+    const fatPct=e.f*9/e.kcal*100,carbPct=e.c*4/e.kcal*100;
+    if(fatPct<20)cons.push('Grasa baja: '+fmt(fatPct,0)+' % de la energía. La EFSA sitúa la referencia entre el 20 y el 35 %. Un chorrito de aceite de oliva, frutos secos o aguacate lo corrigen.');
+    else if(fatPct>35)cons.push('Grasa alta: '+fmt(fatPct,0)+' % de la energía (referencia EFSA: 20–35 %). Revisa fritos, embutidos y salsas.');
+    else pros.push('Grasa dentro de la referencia: '+fmt(fatPct,0)+' % de la energía (EFSA: 20–35 %).');
+    if(t.ex>0&&e.c<t.carb*0.7)cons.push('Hidratos bajos para un día con deporte: '+int(e.c)+' de '+int(t.carb)+' g. Pueden faltar para rendir y recuperar; añade arroz, pasta, papas, pan o fruta.');
+    if(fv>=400)pros.push('Fruta y verdura: '+int(fv)+' g, por encima de los 400 g diarios que recomienda la OMS.');
+    else cons.push('Fruta y verdura: '+int(fv)+' g anotados. La OMS recomienda al menos 400 g al día (unas 5 raciones). Añade una pieza de fruta y un plato de verdura.');
+    const sugRef=t.kcal*0.1/4;
+    if(freeSug>sugRef)cons.push('Azúcares libres altos: unos '+int(freeSug)+' g de azúcar añadido, zumos o refrescos. La OMS aconseja menos del 10 % de la energía, unos '+int(sugRef)+' g para tu objetivo.');
+    else if(freeSug>0)pros.push('Azúcares libres moderados: unos '+int(freeSug)+' g, por debajo de los '+int(sugRef)+' g que marca la OMS (10 % de la energía).');
+    else if(sugKnown)pros.push('Sin azúcares añadidos, zumos ni refrescos azucarados anotados.');
+    if(alcKcal>0)cons.push('Alcohol: '+int(alcKcal)+' kcal de cerveza o vino. Aporta calorías sin apenas nutrientes y frena la pérdida de grasa.');
+    if(t.ex>0)pros.push('Actividad física: '+int(t.ex)+' kcal extra, que se han sumado a tu objetivo.');
+    const miss=['Desayuno','Almuerzo','Cena'].filter(m=>!meals.includes(m));
+    if(miss.length&&miss.length<3)cons.push('Sin registrar: '+miss.join(', ').toLowerCase()+'. Si comiste algo, añádelo para que el informe sea fiable.');
+  }
+  if(typeof r.sleep==='number'&&r.sleep<7)cons.push('Dormiste '+fmt(r.sleep)+' h. Dormir menos de 7 h suele aumentar el hambre y las ganas de picar al día siguiente.');
+  else if(typeof r.sleep==='number')pros.push('Descanso: '+fmt(r.sleep)+' h de sueño.');
+  if(Number(r.hunger)>=4)cons.push('Hambre '+scaleText.hunger[r.hunger].toLowerCase()+'. Prioriza proteína, verdura y legumbre; si se repite varios días, el déficit puede ser demasiado grande.');
+  if(r.energy!==''&&r.energy!=null&&Number(r.energy)<=2)cons.push('Energía '+scaleText.energy[r.energy].toLowerCase()+'. Si se repite, revisa el descanso, los hidratos alrededor del entrenamiento y el tamaño del déficit.');
+  if(!p)cons.unshift('Completa tu perfil en Más > Perfil para ver tu objetivo, el déficit y la valoración completa.');
+  rep.pros=pros;rep.cons=cons;rep.meals=meals;
+  return rep;
+}
+function protIdeas(g){
+  const ops=[['4 claras de huevo','Clara de huevo',4],['1 lata de atún al natural','Atún claro al natural (escurrido)',1],['1 pechuga de pollo de 150 g','Pechuga de pollo asada',1],['1 yogur natural desnatado','Yogur natural desnatado',1],['1 cacito de proteína whey','Proteína whey en polvo',1]];
+  return ops.map(([txt,n,k])=>{const f=COMMON_FOODS.find(x=>x.name===n);return f?txt+' ('+fmt(f.p*f.g/100*k,0)+' g)':null}).filter(Boolean).slice(0,g>30?3:2).join(', ');
+}
+
+async function downloadReport(d=cur){
+  let J;try{toast('Preparando el informe…');J=await loadJsPDF()}catch(err){toast(err.message);return}
+  const R=dayReport(d),{p,l,e,t,r}=R;
+  const doc=new J({unit:'mm',format:'a4'}),W=210,H=297,M=15,CW=W-2*M;
+  const G=[31,92,70],GL=[232,242,236],TX=[28,38,34],MU=[100,112,106],OR=[176,96,24],ORL=[252,241,228],LN=[214,222,218];
+  const P=[61,127,209],C=[196,150,40],F=[200,82,58];
+  let y=0;
+  const font=(s,b,c=TX)=>{doc.setFont('helvetica',b?'bold':'normal');doc.setFontSize(s);doc.setTextColor(...c)};
+  const need=h=>{if(y+h>H-22){doc.addPage();y=M+4}};
+  const title=s=>{need(14);y+=4;font(12.5,true,G);doc.text(s,M,y);y+=2;doc.setDrawColor(...G);doc.setLineWidth(.5);doc.line(M,y,M+CW,y);y+=6};
+  const para=(s,size=9.5,c=TX,indent=0)=>{font(size,false,c);const ls=doc.splitTextToSize(s,CW-indent);need(ls.length*size*.42+1);doc.text(ls,M+indent,y);y+=ls.length*size*.42+1.5};
+
+  // Cabecera
+  doc.setFillColor(...G);doc.rect(0,0,W,30,'F');
+  font(18,true,[255,255,255]);doc.text('Informe nutricional diario',M,14);
+  font(10.5,false,[220,236,228]);
+  const dl=new Date(d+'T12:00:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  doc.text(dl.charAt(0).toUpperCase()+dl.slice(1),M,22);
+  font(9,false,[220,236,228]);doc.text('Nutrición IA',W-M,14,{align:'right'});doc.text('Generado el '+new Date().toLocaleDateString('es-ES')+' '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}),W-M,22,{align:'right'});
+  y=38;
+  if(p){
+    const goalTxt=p.goal?'perder grasa con un déficit del '+p.goal+' %':'mantener el peso';
+    const act={1.2:'poco activo fuera del deporte',1.375:'algo activo',1.55:'activo'}[p.act]||'actividad '+p.act;
+    para((p.sex==='h'?'Hombre':'Mujer')+', '+p.age+' años, '+fmt(p.height,0)+' cm, '+fmt(p.weight)+' kg. Objetivo: '+goalTxt+'. Día a día: '+act+'. Proteína: '+fmt(p.prot)+' g/kg.',9.5,MU);
+  }
+  y+=1;
+  // Tarjetas
+  const cards=t?[
+    ['Objetivo del día',int(t.kcal)+' kcal',t.ex?'incluye +'+int(t.ex)+' de deporte':'sin deporte anotado'],
+    ['Consumido',int(e.kcal)+' kcal',fmt(R.pct,0)+' % del objetivo'],
+    R.left>=0?['Sin consumir',int(R.left)+' kcal','te quedan para el objetivo']:['Exceso',int(-R.left)+' kcal','por encima del objetivo'],
+    ['Déficit real',e.kcal?fmt(R.realDef,0)+' %':'—','sobre '+int(R.maint)+' kcal de mantenimiento']
+  ]:[['Consumido',int(e.kcal)+' kcal','sin perfil no hay objetivo'],['Proteína',int(e.p)+' g',''],['Hidratos',int(e.c)+' g',''],['Grasa',int(e.f)+' g','']];
+  const cw=(CW-9)/4;
+  cards.forEach((c,i)=>{const x=M+i*(cw+3),warn=t&&((i===2&&R.left<0)||(i===3&&e.kcal&&R.realDef<0));doc.setFillColor(...(warn?ORL:GL));doc.roundedRect(x,y,cw,25,2.5,2.5,'F');font(8,false,MU);doc.text(c[0],x+4,y+6);font(14.5,true,warn?OR:G);doc.text(c[1],x+4,y+14);font(7.2,false,MU);doc.text(doc.splitTextToSize(c[2],cw-7),x+4,y+19.5)});
+  y+=31;
+  if(t){
+    // barra de progreso
+    const frac=Math.min(e.kcal/t.kcal,1.3)/1.3;doc.setFillColor(...LN);doc.roundedRect(M,y,CW,4,2,2,'F');doc.setFillColor(...(e.kcal>t.kcal?OR:G));if(frac>0)doc.roundedRect(M,y,Math.max(CW*frac,4),4,2,2,'F');
+    const gx=M+CW/1.3;doc.setDrawColor(...TX);doc.setLineWidth(.5);doc.line(gx,y-1.5,gx,y+5.5);font(7.5,false,MU);doc.text('objetivo',gx,y+9,{align:'center'});y+=13;
+    para('Cómo se calcula: metabolismo basal '+int(t.bmr)+' kcal (Mifflin-St Jeor) × actividad '+String(p.act).replace('.',',')+' = '+int(t.base)+' kcal'+(t.ex?', más '+int(t.ex)+' kcal netas de deporte':'')+'. Mantenimiento: '+int(R.maint)+' kcal. Con el déficit del '+p.goal+' % el objetivo queda en '+int(t.kcal)+' kcal'+(t.clamped?' (subido hasta el metabolismo basal, que es el mínimo que usa la app)':'')+'.',8.5,MU);
+  }
+  // Macros
+  title('Energía y macronutrientes');
+  const cols=[M,M+52,M+82,M+112,M+137,M+CW];
+  const th=(arr)=>{doc.setFillColor(...GL);doc.rect(M,y-4.5,CW,7,'F');font(8.5,true,G);arr.forEach((s,i)=>doc.text(s,i?cols[i+1]-2:cols[0]+2,y,{align:i?'right':'left'}));y+=7};
+  const tr=(arr,bold,col)=>{need(7);arr.forEach((s,i)=>{font(9,bold&&i===0,i===4&&col?col:TX);doc.text(String(s),i?cols[i+1]-2:cols[0]+2,y,{align:i?'right':'left'})});doc.setDrawColor(...LN);doc.setLineWidth(.2);doc.line(M,y+2.2,M+CW,y+2.2);y+=6.5};
+  th(['Nutriente','Objetivo','Consumido','% objetivo','Diferencia']);
+  const row=(n,g,v,u)=>{if(!t||!g){tr([n,'—',int(v)+' '+u,'—','—']);return}const pc=v/g*100,df=v-g;tr([n,int(g)+' '+u,int(v)+' '+u,fmt(pc,0)+' %',(df>0?'+':'')+int(df)+' '+u],true,Math.abs(pc-100)<=10?G:OR)};
+  row('Energía',t?.kcal,e.kcal,'kcal');row('Proteína',t?.prot,e.p,'g');row('Hidratos de carbono',t?.carb,e.c,'g');row('Grasa',t?.fat,e.f,'g');
+  tr(['Azúcares totales',t?'< '+int(t.kcal*.1/4)+' g libres':'—',R.sugKnown?fmt(R.sug)+' g':'—','—',R.freeSug?'libres: '+int(R.freeSug)+' g':'—']);
+  if(e.kcal>0){
+    y+=2;font(8.5,true,TX);doc.text('Reparto de la energía consumida',M,y);y+=4;
+    const parts=[[e.p*4,P,'Proteína'],[e.c*4,C,'Hidratos'],[e.f*9,F,'Grasa']],tot=parts.reduce((a,x)=>a+x[0],0)||1;let x=M;
+    parts.forEach(([v,c])=>{const w=CW*v/tot;doc.setFillColor(...c);doc.rect(x,y,w,5,'F');x+=w});y+=9;
+    x=M;parts.forEach(([v,c,n])=>{doc.setFillColor(...c);doc.rect(x,y-2.6,3,3,'F');font(8.5,false,TX);const s=n+' '+fmt(v/tot*100,0)+' %';doc.text(s,x+4.5,y);x+=doc.getTextWidth(s)+12});y+=6;
+  }
+  // Comidas
+  title('Lo que has comido');
+  if(!l.food.length)para('No hay comidas anotadas.',9.5,MU);
+  const fc=[M,M+86,M+112,M+132,M+147,M+162,M+CW];
+  const fth=()=>{doc.setFillColor(...GL);doc.rect(M,y-4.5,CW,7,'F');font(8.2,true,G);['Alimento','Cantidad','kcal','Prot.','Hidr.','Grasa'].forEach((s,i)=>doc.text(s,i?fc[i+1]-2:fc[0]+2,y,{align:i?'right':'left'}));y+=7};
+  if(l.food.length)fth();
+  MEALS.forEach(m=>{
+    const items=l.food.filter(i=>i.meal===m);if(!items.length)return;
+    need(14);const k=items.reduce((a,i)=>a+i.kcal,0);font(9,true,G);doc.text(m,M+2,y);doc.text(int(k)+' kcal',fc[3]-2,y,{align:'right'});y+=5.5;
+    items.forEach(i=>{const nm=doc.splitTextToSize(i.name,fc[1]-fc[0]-4);need(nm.length*4+3);font(8.8,false,TX);doc.text(nm,M+4,y);
+      const q=i.qty?numStr(Math.round(i.qty*10)/10)+(i.unit==='ud'?' ud':i.unit==='ml'?' ml':' g'):'—';
+      [q,int(i.kcal),int(i.p)+' g',int(i.c)+' g',int(i.f)+' g'].forEach((s,j)=>doc.text(s,fc[j+2]-2,y,{align:'right'}));
+      y+=nm.length*4;if(i.s!=null&&(i.unit==='ml'||i.s>=5)){font(7.5,false,MU);doc.text(i.s<0.05?'sin azúcares':'azúcares '+fmt(i.s)+' g',M+4,y);y+=3.6}
+      doc.setDrawColor(...LN);doc.setLineWidth(.15);doc.line(M,y-1.6,M+CW,y-1.6);y+=2.4});
+    y+=1;
+  });
+  if(l.food.length){need(8);font(9,true,TX);doc.text('Total',M+2,y);[int(e.kcal),int(e.p)+' g',int(e.c)+' g',int(e.f)+' g'].forEach((s,j)=>doc.text(s,fc[j+3]-2,y,{align:'right'}));y+=6;
+    para('Bebidas: '+int(R.drinkMl)+' ml en total ('+int(R.drinkKcal)+' kcal), de ellos '+int(R.waterMl)+' ml de agua. La EFSA estima que un adulto necesita unos '+(p?.sex==='m'?'1,6':'2')+' litros de líquido al día, contando agua y otras bebidas.',8.5,MU);}
+  // Ejercicio
+  title('Actividad física');
+  if(!l.ex.length)para('Sin actividad anotada este día.',9.5,MU);
+  else{l.ex.forEach(x=>{need(6);font(9,false,TX);doc.text(doc.splitTextToSize(x.name,110)[0],M+2,y);doc.text(x.min+' min · MET '+fmt(x.met),M+130,y,{align:'right'});doc.text(int(exGross(x))+' kcal ('+int(exNet(x))+' netas)',M+CW-2,y,{align:'right'});y+=6});
+    para('Al objetivo solo se suman las kcal netas (MET - 1): el gasto en reposo ya está contado en el mantenimiento.',8.5,MU)}
+  // Diario
+  const dd=[];if(typeof r.weight==='number')dd.push(['Peso',fmt(r.weight)+' kg']);if(typeof r.waist==='number')dd.push(['Cintura',fmt(r.waist)+' cm']);if(typeof r.sleep==='number')dd.push(['Sueño',fmt(r.sleep)+' h']);
+  if(r.hunger)dd.push(['Hambre',r.hunger+' · '+scaleText.hunger[r.hunger]]);if(r.energy)dd.push(['Energía',r.energy+' · '+scaleText.energy[r.energy]]);if(r.shift)dd.push(['Turno',r.shift]);if(r.training)dd.push(['Entrenamiento',String(r.training)]);
+  if(dd.length||r.notes){title('Cómo te sentiste');dd.forEach(([a,b])=>{need(6);font(9,true,TX);doc.text(a,M+2,y);font(9,false,TX);doc.text(b,M+40,y);y+=5.5});if(r.meals)para('Comidas según el diario: '+r.meals,9);if(r.notes)para('Notas: '+r.notes,9)}
+  // Valoración
+  title('Valoración del día');
+  const box=(head,list,bg,col)=>{if(!list.length)return;need(14);font(10,true,col);doc.text(head,M,y);y+=5;
+    list.forEach(s=>{font(9.2,false,TX);const ls=doc.splitTextToSize(s,CW-12),h=ls.length*3.95+3;need(h+2);doc.setFillColor(...bg);doc.roundedRect(M,y-3.6,CW,h,1.5,1.5,'F');doc.setFillColor(...col);doc.circle(M+4,y-.9,1,'F');doc.text(ls,M+8,y);y+=h+1.8});y+=2};
+  box('Puntos fuertes',R.pros,GL,G);box('A mejorar',R.cons,ORL,OR);
+  if(!R.pros.length&&!R.cons.length)para('No hay datos suficientes para valorar el día.',9.5,MU);
+  // Pie en todas las páginas
+  const n=doc.getNumberOfPages();
+  for(let i=1;i<=n;i++){doc.setPage(i);doc.setDrawColor(...LN);doc.setLineWidth(.3);doc.line(M,H-17,W-M,H-17);font(7,false,MU);
+    doc.text(doc.splitTextToSize('Herramienta de apoyo, no diagnóstico ni prescripción. Valores orientativos: USDA FoodData Central (alimentos), Compendium of Physical Activities 2024 (deporte), Mifflin-St Jeor (metabolismo basal), EFSA y OMS (referencias). Un plan individual debe revisarlo un dietista-nutricionista.',CW-20),M,H-13);
+    doc.text(i+' / '+n,W-M,H-13,{align:'right'})}
+  doc.save('Informe-nutricional-'+d+'.pdf');toast('✓ Informe descargado');
+}
+document.querySelectorAll('[data-report]').forEach(b=>b.addEventListener('click',()=>downloadReport(cur)));
+
 }
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
