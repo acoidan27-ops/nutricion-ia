@@ -1,5 +1,7 @@
 # Nutrición IA
 
+App: https://acoidan27-ops.github.io/nutricion-ia/
+
 Sistema de trabajo para diseñar, revisar y mantener una alimentación deportiva individualizada, equilibrada y sostenible. El objetivo es favorecer una reducción gradual de grasa corporal, conservar fuerza y masa muscular y minimizar el hambre persistente.
 
 ## Método
@@ -29,4 +31,4 @@ Sistema de trabajo para diseñar, revisar y mantener una alimentación deportiva
 
 ## Privacidad y límites
 
-Este repositorio es privado y se reserva para código, plantillas vacías y documentación. Evitar subir analíticas, fotos corporales, historiales médicos, contraseñas y registros personales. El historial Git conserva versiones. Los valores nutricionales deben tener fuente y unidad; no inventar cantidades ni valores ausentes. No sustituye una valoración sanitaria individualizada.
+Este repositorio es público y se reserva para código, plantillas vacías y documentación. Evitar subir analíticas, fotos corporales, historiales médicos, contraseñas y registros personales. El historial Git conserva versiones. Los valores nutricionales deben tener fuente y unidad; no inventar cantidades ni valores ausentes. No sustituye una valoración sanitaria individualizada.
