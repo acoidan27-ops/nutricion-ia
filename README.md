@@ -21,13 +21,17 @@ Sistema de trabajo para diseñar, revisar y mantener una alimentación deportiva
 - [NICE NG246](https://www.nice.org.uk/guidance/ng246/chapter/Physical-activity-and-diet): evaluación, individualización y seguimiento.
 - [ISSN — nutrición y reducción de peso](https://pmc.ncbi.nlm.nih.gov/articles/PMC13665703/): evidencia específica sobre composición corporal y ejercicio.
 
-## Componentes previstos
+## La app (`index.html`)
 
-- Perfil y entrevista (plantilla sin datos personales).
-- Catálogo de alimentos y control de procedencia.
-- Planificador de menús, recetas y lista de compra.
-- Seguimiento de hambre, recuperación y rendimiento.
-- Instrucciones de trabajo para la IA, validación de cálculos y revisión profesional.
+Archivo único, sin dependencias. Secciones:
+
+- **Hoy**: balance del día (objetivo, comido, deporte, restante), macros y calorías de la semana.
+- **Comidas**: diario por comidas, con alimentos propios o entrada rápida; copiar comidas del día anterior.
+- **Ejercicio**: más de 120 actividades (gimnasio, calle, deportes, agua, clases, baile y día a día) con sus valores MET del *2024 Adult Compendium of Physical Activities*. Gasto = MET × kg × horas; al objetivo se suma solo el gasto extra (MET − 1).
+- **Diario**: hambre, energía, sueño, turno, entrenamiento, peso y cintura.
+- **Más**: perfil y objetivos (Mifflin-St Jeor, factor de actividad sin deporte, déficit máximo del 20 % y nunca por debajo del metabolismo basal), mis alimentos con fuente, menú semanal y compra, historial, copias y método.
+
+Los datos se guardan en el navegador (`localStorage`, clave `nutricion-ia-v1`). Si la app se abre como artefacto de Claude, también se sincronizan en la cuenta del usuario. No se calculan objetivos para menores de 18 años.
 
 ## Privacidad y límites
 
