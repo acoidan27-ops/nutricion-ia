@@ -304,6 +304,7 @@ textarea{resize:vertical;min-height:90px}
 <section id="comidas" class="section" role="tabpanel" aria-labelledby="tab-comidas" hidden>
   <div class="datebar" data-datebar></div>
   <div class="totals" id="foodTotals"></div>
+  <p class="sub" id="sugarLine" hidden style="margin:-6px 0 14px;font-size:13px"></p>
   <article class="card"><div id="meals"></div>
     <div class="tools"><button class="btn" type="button" data-add="food">Añadir comida</button><button class="btn outline" type="button" id="copyYesterday">Copiar comidas de ayer</button></div>
   </article>
@@ -573,7 +574,7 @@ textarea{resize:vertical;min-height:90px}
       <li><b>Metabolismo basal</b> (Mifflin-St Jeor): 10 × peso + 6,25 × altura − 5 × edad, +5 en hombres y −161 en mujeres.</li>
       <li><b>Gasto base</b>: basal × factor de tu día a día (1,2 · 1,375 · 1,55), sin contar el deporte.</li>
       <li><b>Deporte</b>: (MET − 1) × peso × horas, con los valores MET del Compendio 2024. BodyPump no está en el Compendio: su valor (3,5 MET) sale del consumo de oxígeno medido en una clase real (12,3 ml/kg/min; Rustaden et al., 2020). Cada día se suma el deporte que registres.</li>
-      <li><b>Alimentos comunes</b>: valores por 100 g de USDA FoodData Central. Las raciones (una taza, un vaso…) y las recetas de los cafés son orientativas: cámbialas por gramos si las conoces. Para productos concretos, la etiqueta del envase es más exacta.</li>
+      <li><b>Alimentos comunes</b>: valores por 100 g de USDA FoodData Central. Las raciones (una taza, un vaso…) y las recetas de los cafés son orientativas: cámbialas por gramos si las conoces. Las bebidas se miden en mililitros: se pasan a gramos con una densidad aproximada (agua 1, leche 1,03, zumos y refrescos 1,04). Los azúcares son los totales que da USDA; el azúcar añadido a una bebida cuenta 7 g por sobre. Para productos concretos, la etiqueta del envase es más exacta.</li>
       <li><b>Objetivo</b>: (gasto base + deporte) menos el porcentaje elegido. Nunca baja de tu metabolismo basal: si el cálculo queda por debajo, la app lo sube y te avisa.</li>
       <li><b>Macros</b>: proteína en g por kg de peso; grasa como % de las calorías; los hidratos completan el resto (proteína e hidratos 4 kcal/g, grasa 9 kcal/g).</li>
     </ul>
@@ -675,8 +676,14 @@ dialog::backdrop{background:rgba(8,20,15,.5)}
           <p class="sub" id="fdSrc" style="margin:-4px 0 10px;font-size:12.5px"></p>
           <div class="chips" id="fdUnits" style="margin-bottom:10px">
             <label><input type="radio" name="fdunit" value="rac"><span>Raciones</span></label>
-            <label><input type="radio" name="fdunit" value="g"><span>Gramos</span></label>
+            <label><input type="radio" name="fdunit" value="g"><span id="fdUnitG">Gramos</span></label>
           </div>
+          <div id="fdSugarBox" hidden style="margin-bottom:10px"><p class="sub" style="margin:0 0 6px;font-size:13px">Azúcar añadido (sobre de 7 g)</p><div class="chips" id="fdSugarChips">
+            <label><input type="radio" name="fdsugar" value="0"><span>Sin azúcar</span></label>
+            <label><input type="radio" name="fdsugar" value="1"><span>1 sobre</span></label>
+            <label><input type="radio" name="fdsugar" value="2"><span>2 sobres</span></label>
+            <label><input type="radio" name="fdsugar" value="3"><span>3 sobres</span></label>
+          </div></div>
           <label for="fdQty" id="fdQtyLbl">Cantidad</label>
           <div class="unit"><input id="fdQty" type="text" inputmode="decimal" autocomplete="off"><span id="fdUnit">g</span></div>
           <div class="preview" id="fdPreview"></div>
@@ -907,7 +914,7 @@ function cleanDay(l){
   if(!l||typeof l!=='object')return out;
   for(const it of Array.isArray(l.food)?l.food.slice(0,200):[]){
     if(!it||typeof it.name!=='string')continue;
-    const o={id:str(it.id,40)||uid(),meal:MEALS.includes(it.meal)?it.meal:'Otros',name:it.name.slice(0,80),qty:Number(it.qty)||0,unit:it.unit==='ud'?'ud':it.unit==='g'?'g':'',kcal:Number(it.kcal),p:Number(it.p)||0,c:Number(it.c)||0,f:Number(it.f)||0};
+    const o={id:str(it.id,40)||uid(),meal:MEALS.includes(it.meal)?it.meal:'Otros',name:it.name.slice(0,80),qty:Number(it.qty)||0,unit:it.unit==='ud'?'ud':it.unit==='g'?'g':it.unit==='ml'?'ml':'',kcal:Number(it.kcal),p:Number(it.p)||0,c:Number(it.c)||0,f:Number(it.f)||0};if(isNum(Number(it.s),0,1000)&&it.s!==null&&it.s!=='')o.s=Number(it.s);
     if(isNum(o.kcal,0,10000))out.food.push(o);
   }
   for(const it of Array.isArray(l.ex)?l.ex.slice(0,50):[]){
@@ -1255,6 +1262,7 @@ function renderComidas(){
   const l=dayLog(cur),e=eaten(cur),t=targets(cur);
   const tot=$('foodTotals');tot.replaceChildren();
   [['kcal',e.kcal,t?.kcal],['Prot.',e.p,t?.prot],['Hidr.',e.c,t?.carb],['Grasa',e.f,t?.fat]].forEach(([n,v,g])=>{const d=make('div');d.append(make('b',int(v)),make('span',n+(g?' / '+int(g):'')));tot.append(d)});
+  const sug=l.food.reduce((a,i)=>a+(i.s||0),0),sl=$('sugarLine');sl.hidden=!(sug>0);sl.textContent='Azúcares anotados hoy: '+fmt(sug)+' g. Son azúcares totales, incluidos los de la leche y la fruta. La OMS aconseja que los azúcares libres (los añadidos y los de zumos y refrescos) no pasen del 10 % de la energía del día.';
   const box=$('meals');box.replaceChildren();
   MEALS.forEach(m=>{
     const items=l.food.filter(i=>i.meal===m);
@@ -1269,7 +1277,7 @@ function renderComidas(){
 }
 function foodItem(i){
   const li=make('li',undefined,'item'),txt=make('div',undefined,'txt');
-  txt.append(make('div',i.name,'name'),make('div',(i.qty?numStr(i.qty)+(i.unit==='ud'?' ud':' g')+' · ':'')+'P '+int(i.p)+' · H '+int(i.c)+' · G '+int(i.f),'meta'));
+  txt.append(make('div',i.name,'name'),make('div',(i.qty?numStr(i.qty)+(i.unit==='ud'?' ud':i.unit==='ml'?' ml':' g')+' · ':'')+'P '+int(i.p)+' · H '+int(i.c)+' · G '+int(i.f)+(i.s!=null&&(i.unit==='ml'||i.s>=1)?' · Azúcar '+fmt(i.s)+' g':''),'meta'));
   const del=make('button','×','del');del.type='button';del.setAttribute('aria-label','Quitar '+i.name);
   del.onclick=()=>{const d=cur,l=dayLog(d),pos=l.food.findIndex(x=>x.id===i.id);setDay(d,{food:l.food.filter(x=>x.id!==i.id),ex:l.ex});renderAll();toast('Comida quitada',()=>{const n=dayLog(d),f=n.food.slice();f.splice(Math.min(pos,f.length),0,i);setDay(d,{food:f,ex:n.ex});renderAll()})};
   li.append(txt,make('span',int(i.kcal)+' kcal','k num'),del);return li;
@@ -1284,97 +1292,113 @@ $('copyYesterday').onclick=async()=>{
 };
 
 /* Diálogo de comida */
-/* Alimentos comunes: valores por 100 g de USDA FoodData Central (SR Legacy). [id, nombre, grupo, g de la ración, ración, kcal, proteína, hidratos, grasa, fuente] */
+/* Alimentos comunes: valores por 100 g de USDA FoodData Central (SR Legacy). [id, nombre, grupo, g de la ración, ración, kcal, proteína, hidratos, grasa, fuente, azúcares, ml de la ración (bebidas), densidad g/ml (bebidas)] */
 const COMMON=[
-["c171891", "Café solo (espresso)", "Bebidas", 30, "1 taza pequeña", 9.0, 0.12, 1.67, 0.18, "USDA FoodData Central 171891 · Beverages, coffee, brewed, espresso, restaurant-prepared"],
-["c171890", "Café de cafetera o americano", "Bebidas", 150, "1 taza", 1.0, 0.12, 0.0, 0.02, "USDA FoodData Central 171890 · Beverages, coffee, brewed, prepared with tap water"],
-["c173227", "Té negro", "Bebidas", 200, "1 taza", 1.0, 0.0, 0.3, 0.0, "USDA FoodData Central 173227 · Beverages, tea, black, brewed, prepared with tap water"],
-["c171265", "Leche entera", "Lácteos", 200, "1 vaso", 61.0, 3.15, 4.8, 3.25, "USDA FoodData Central 171265 · Milk, whole, 3.25% milkfat, with added vitamin D"],
-["c170872", "Leche semidesnatada (ref. leche 1 %)", "Lácteos", 200, "1 vaso", 42.0, 3.37, 4.99, 0.97, "USDA FoodData Central 170872 · Milk, lowfat, fluid, 1% milkfat, with added vitamin A and vitamin D"],
-["c171269", "Leche desnatada", "Lácteos", 200, "1 vaso", 34.0, 3.37, 4.96, 0.08, "USDA FoodData Central 171269 · Milk, nonfat, fluid, with added vitamin A and vitamin D (fat free or skim)"],
-["c172446", "Bebida de soja", "Lácteos", 200, "1 vaso", 54.0, 3.27, 6.28, 1.75, "USDA FoodData Central 172446 · Soymilk, original and vanilla, unfortified"],
-["c171284", "Yogur natural entero", "Lácteos", 125, "1 yogur", 61.0, 3.47, 4.66, 3.25, "USDA FoodData Central 171284 · Yogurt, plain, whole milk"],
-["c170887", "Yogur natural desnatado", "Lácteos", 125, "1 yogur", 56.0, 5.73, 7.68, 0.18, "USDA FoodData Central 170887 · Yogurt, plain, skim milk"],
-["c172223", "Queso fresco", "Lácteos", 60, "1 porción", 299.0, 18.09, 2.98, 23.82, "USDA FoodData Central 172223 · Cheese, fresh, queso fresco"],
-["c173414", "Queso curado (ref. cheddar)", "Lácteos", 30, "2 lonchas", 403.0, 22.87, 3.37, 33.31, "USDA FoodData Central 173414 · Cheese, cheddar (Includes foods for USDA's Food Distribution Program)"],
-["c170845", "Mozzarella", "Lácteos", 30, "1 porción", 299.0, 22.17, 2.4, 22.14, "USDA FoodData Central 170845 · Cheese, mozzarella, whole milk"],
-["c169655", "Azúcar", "Desayuno", 7, "1 sobre", 387.0, 0.0, 99.98, 0.0, "USDA FoodData Central 169655 · Sugars, granulated"],
-["c171275", "Leche condensada", "Desayuno", 20, "1 cucharada colmada", 321.0, 7.91, 54.4, 8.7, "USDA FoodData Central 171275 · Milk, canned, condensed, sweetened"],
-["c169640", "Miel", "Desayuno", 20, "1 cucharada", 304.0, 0.3, 82.4, 0.0, "USDA FoodData Central 169640 · Honey"],
-["c169641", "Mermelada", "Desayuno", 20, "1 cucharada", 278.0, 0.37, 68.86, 0.07, "USDA FoodData Central 169641 · Jams and preserves"],
-["c173410", "Mantequilla", "Desayuno", 10, "1 porción", 717.0, 0.85, 0.06, 81.11, "USDA FoodData Central 173410 · Butter, salted"],
-["c171413", "Aceite de oliva", "Desayuno", 10, "1 cucharada", 884.0, 0.0, 0.0, 100.0, "USDA FoodData Central 171413 · Oil, olive, salad or cooking"],
-["c172675", "Pan blanco de barra", "Pan y cereales", 60, "1/4 de barra", 272.0, 10.75, 51.88, 2.42, "USDA FoodData Central 172675 · Bread, french or vienna (includes sourdough)"],
-["c174924", "Pan de molde blanco", "Pan y cereales", 30, "1 rebanada", 266.0, 8.85, 49.42, 3.33, "USDA FoodData Central 174924 · Bread, white, commercially prepared (includes soft bread crumbs)"],
-["c172688", "Pan integral", "Pan y cereales", 30, "1 rebanada", 252.0, 12.45, 42.71, 3.5, "USDA FoodData Central 172688 · Bread, whole-wheat, commercially prepared"],
-["c173904", "Copos de avena (crudos)", "Pan y cereales", 40, "4 cucharadas", 379.0, 13.15, 67.7, 6.52, "USDA FoodData Central 173904 · Cereals, oats, regular and quick, not fortified, dry"],
-["c174987", "Cruasán de mantequilla", "Pan y cereales", 60, "1 unidad", 406.0, 8.2, 45.8, 21.0, "USDA FoodData Central 174987 · Croissants, butter"],
-["c174950", "Galletas de mantequilla", "Pan y cereales", 30, "4 galletas", 467.0, 6.1, 68.9, 18.8, "USDA FoodData Central 174950 · Cookies, butter, commercially prepared, enriched"],
-["c168878", "Arroz blanco cocido", "Pan y cereales", 150, "1 plato pequeño", 130.0, 2.69, 28.17, 0.28, "USDA FoodData Central 168878 · Rice, white, long-grain, regular, enriched, cooked"],
-["c169737", "Pasta cocida", "Pan y cereales", 200, "1 plato", 158.0, 5.8, 30.86, 0.93, "USDA FoodData Central 169737 · Pasta, cooked, enriched, without added salt"],
-["c170440", "Papas cocidas (patata)", "Pan y cereales", 200, "2 medianas", 86.0, 1.71, 20.01, 0.1, "USDA FoodData Central 170440 · Potatoes, boiled, cooked without skin, flesh, without salt"],
-["c168445", "Papas fritas de horno (congeladas)", "Pan y cereales", 100, "1 ración", 148.0, 2.57, 26.98, 3.76, "USDA FoodData Central 168445 · Potatoes, french fried, steak fries, salt added in processing, frozen, oven-heated"],
-["c168484", "Batata cocida", "Pan y cereales", 150, "1 mediana", 76.0, 1.37, 17.72, 0.14, "USDA FoodData Central 168484 · Sweet potato, cooked, boiled, without skin"],
-["c172421", "Lentejas cocidas", "Legumbres", 200, "1 plato", 116.0, 9.02, 20.13, 0.38, "USDA FoodData Central 172421 · Lentils, mature seeds, cooked, boiled, without salt"],
-["c173757", "Garbanzos cocidos", "Legumbres", 200, "1 plato", 164.0, 8.86, 27.42, 2.59, "USDA FoodData Central 173757 · Chickpeas (garbanzo beans, bengal gram), mature seeds, cooked, boiled, without salt"],
-["c175203", "Alubias blancas cocidas", "Legumbres", 200, "1 plato", 139.0, 9.73, 25.09, 0.35, "USDA FoodData Central 175203 · Beans, white, mature seeds, cooked, boiled, without salt"],
-["c171287", "Huevo crudo o cocido", "Carne, pescado y huevos", 50, "1 huevo M sin cáscara", 143.0, 12.56, 0.72, 9.51, "USDA FoodData Central 171287 · Egg, whole, raw, fresh"],
-["c173423", "Huevo frito", "Carne, pescado y huevos", 46, "1 huevo", 196.0, 13.61, 0.83, 14.84, "USDA FoodData Central 173423 · Egg, whole, cooked, fried"],
-["c173424", "Huevo duro", "Carne, pescado y huevos", 50, "1 huevo", 155.0, 12.58, 1.12, 10.61, "USDA FoodData Central 173424 · Egg, whole, cooked, hard-boiled"],
-["c171477", "Pechuga de pollo asada", "Carne, pescado y huevos", 150, "1 filete", 165.0, 31.02, 0.0, 3.57, "USDA FoodData Central 171477 · Chicken, broilers or fryers, breast, meat only, cooked, roasted"],
-["c168285", "Lomo de cerdo a la plancha", "Carne, pescado y huevos", 150, "1 filete", 162.0, 30.02, 0.0, 4.65, "USDA FoodData Central 168285 · Pork, fresh, loin, center loin (chops), boneless, separable lean only, cooked, pan-broiled"],
-["c174032", "Carne picada de ternera 85/15 cocinada", "Carne, pescado y huevos", 120, "1 hamburguesa", 250.0, 25.93, 0.0, 15.41, "USDA FoodData Central 174032 · Beef, ground, 85% lean meat / 15% fat, patty, cooked, broiled"],
-["c173864", "Jamón cocido (york)", "Carne, pescado y huevos", 30, "2 lonchas", 164.0, 16.6, 3.63, 8.8, "USDA FoodData Central 173864 · Ham, sliced, regular (approximately 11% fat)"],
-["c172941", "Pechuga de pavo en lonchas", "Carne, pescado y huevos", 30, "2 lonchas", 106.0, 14.81, 2.2, 3.77, "USDA FoodData Central 172941 · Turkey breast, sliced, prepackaged"],
-["c173859", "Chorizo crudo", "Carne, pescado y huevos", 30, "5 rodajas", 296.0, 13.63, 3.78, 25.1, "USDA FoodData Central 173859 · Sausage, pork, chorizo, link or ground, raw"],
-["c173709", "Atún claro al natural (escurrido)", "Carne, pescado y huevos", 56, "1 lata pequeña", 86.0, 19.44, 0.0, 0.96, "USDA FoodData Central 173709 · Fish, tuna, light, canned in water, drained solids (Includes foods for USDA's Food Distribution Program)"],
-["c173708", "Atún claro en aceite (escurrido)", "Carne, pescado y huevos", 56, "1 lata pequeña", 198.0, 29.13, 0.0, 8.21, "USDA FoodData Central 173708 · Fish, tuna, light, canned in oil, drained solids"],
-["c175139", "Sardinas en aceite (escurridas)", "Carne, pescado y huevos", 60, "1 lata pequeña", 208.0, 24.62, 0.0, 11.45, "USDA FoodData Central 175139 · Fish, sardine, Atlantic, canned in oil, drained solids with bone"],
-["c175168", "Salmón a la plancha", "Carne, pescado y huevos", 150, "1 filete", 206.0, 22.1, 0.0, 12.35, "USDA FoodData Central 175168 · Fish, salmon, Atlantic, farmed, cooked, dry heat"],
-["c171956", "Bacalao cocinado", "Carne, pescado y huevos", 150, "1 filete", 105.0, 22.83, 0.0, 0.86, "USDA FoodData Central 171956 · Fish, cod, Atlantic, cooked, dry heat"],
-["c171971", "Gambas cocidas", "Carne, pescado y huevos", 100, "1 ración", 119.0, 22.78, 1.52, 1.7, "USDA FoodData Central 171971 · Crustaceans, shrimp, mixed species, cooked, moist heat (may contain additives to retain moisture)"],
-["c171982", "Calamares fritos", "Carne, pescado y huevos", 100, "1 ración", 175.0, 17.94, 7.79, 7.48, "USDA FoodData Central 171982 · Mollusks, squid, mixed species, cooked, fried"],
-["c173944", "Plátano", "Fruta", 120, "1 mediano sin piel", 89.0, 1.09, 22.84, 0.33, "USDA FoodData Central 173944 · Bananas, raw"],
-["c171688", "Manzana", "Fruta", 180, "1 mediana", 52.0, 0.26, 13.81, 0.17, "USDA FoodData Central 171688 · Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)"],
-["c169097", "Naranja", "Fruta", 150, "1 mediana sin piel", 47.0, 0.94, 11.75, 0.12, "USDA FoodData Central 169097 · Oranges, raw, all commercial varieties"],
-["c167776", "Pera", "Fruta", 170, "1 mediana", 63.0, 0.39, 15.01, 0.16, "USDA FoodData Central 167776 · Pears, raw, bartlett (Includes foods for USDA's Food Distribution Program)"],
-["c167762", "Fresas", "Fruta", 150, "1 bol", 32.0, 0.67, 7.68, 0.3, "USDA FoodData Central 167762 · Strawberries, raw"],
-["c174683", "Uvas", "Fruta", 100, "1 racimo pequeño", 69.0, 0.72, 18.1, 0.16, "USDA FoodData Central 174683 · Grapes, red or green (European type, such as Thompson seedless), raw"],
-["c167765", "Sandía", "Fruta", 300, "1 tajada", 30.0, 0.61, 7.55, 0.15, "USDA FoodData Central 167765 · Watermelon, raw"],
-["c169092", "Melón", "Fruta", 200, "1 tajada", 34.0, 0.84, 8.16, 0.19, "USDA FoodData Central 169092 · Melons, cantaloupe, raw"],
-["c168153", "Kiwi", "Fruta", 75, "1 unidad", 61.0, 1.14, 14.66, 0.52, "USDA FoodData Central 168153 · Kiwifruit, green, raw"],
-["c169926", "Papaya", "Fruta", 150, "1 ración", 43.0, 0.47, 10.82, 0.26, "USDA FoodData Central 169926 · Papayas, raw"],
-["c169910", "Mango", "Fruta", 150, "1/2 mango", 60.0, 0.82, 14.98, 0.38, "USDA FoodData Central 169910 · Mangos, raw"],
-["c171705", "Aguacate", "Fruta", 75, "1/2 aguacate", 160.0, 2.0, 8.53, 14.66, "USDA FoodData Central 171705 · Avocados, raw, all commercial varieties"],
-["c169098", "Zumo de naranja natural", "Bebidas", 200, "1 vaso", 45.0, 0.7, 10.4, 0.2, "USDA FoodData Central 169098 · Orange juice, raw (Includes foods for USDA's Food Distribution Program)"],
-["c174852", "Refresco de cola", "Bebidas", 330, "1 lata", 42.0, 0.0, 10.36, 0.25, "USDA FoodData Central 174852 · Beverages, carbonated, cola, regular"],
-["c175099", "Refresco de cola sin azúcar", "Bebidas", 330, "1 lata", 2.0, 0.11, 0.29, 0.03, "USDA FoodData Central 175099 · Beverages, carbonated, low calorie, cola or pepper-type, with aspartame, contains caffeine"],
-["c168746", "Cerveza", "Bebidas", 330, "1 lata o tercio", 43.0, 0.46, 3.55, 0.0, "USDA FoodData Central 168746 · Alcoholic beverage, beer, regular, all"],
-["c173190", "Vino tinto", "Bebidas", 150, "1 copa", 85.0, 0.07, 2.61, 0.0, "USDA FoodData Central 173190 · Alcoholic beverage, wine, table, red"],
-["c170457", "Tomate", "Verdura", 120, "1 mediano", 18.0, 0.88, 3.89, 0.2, "USDA FoodData Central 170457 · Tomatoes, red, ripe, raw, year round average"],
-["c169248", "Lechuga", "Verdura", 80, "1 plato de ensalada", 14.0, 0.9, 2.97, 0.14, "USDA FoodData Central 169248 · Lettuce, iceberg (includes crisphead types), raw"],
-["c170000", "Cebolla", "Verdura", 50, "1/2 pequeña", 40.0, 1.1, 9.34, 0.1, "USDA FoodData Central 170000 · Onions, raw"],
-["c170393", "Zanahoria", "Verdura", 80, "1 mediana", 41.0, 0.93, 9.58, 0.24, "USDA FoodData Central 170393 · Carrots, raw"],
-["c169967", "Brócoli cocido", "Verdura", 150, "1 plato", 35.0, 2.38, 7.18, 0.41, "USDA FoodData Central 169967 · Broccoli, cooked, boiled, drained, without salt"],
-["c170108", "Pimiento rojo", "Verdura", 75, "1/2 pimiento", 26.0, 0.99, 6.03, 0.3, "USDA FoodData Central 170108 · Peppers, sweet, red, raw"],
-["c168409", "Pepino", "Verdura", 100, "1/2 pepino", 15.0, 0.65, 3.63, 0.11, "USDA FoodData Central 168409 · Cucumber, with peel, raw"],
-["c169291", "Calabacín", "Verdura", 150, "1/2 calabacín", 17.0, 1.21, 3.11, 0.32, "USDA FoodData Central 169291 · Squash, summer, zucchini, includes skin, raw"],
-["c168462", "Espinacas crudas", "Verdura", 60, "1 plato de ensalada", 23.0, 2.86, 3.63, 0.39, "USDA FoodData Central 168462 · Spinach, raw"],
-["c170158", "Almendras tostadas", "Frutos secos y picoteo", 30, "1 puñado", 598.0, 20.96, 21.01, 52.54, "USDA FoodData Central 170158 · Nuts, almonds, dry roasted, without salt added"],
-["c170187", "Nueces", "Frutos secos y picoteo", 30, "1 puñado", 654.0, 15.23, 13.71, 65.21, "USDA FoodData Central 170187 · Nuts, walnuts, english"],
-["c173806", "Cacahuetes tostados", "Frutos secos y picoteo", 30, "1 puñado", 587.0, 24.35, 21.26, 49.66, "USDA FoodData Central 173806 · Peanuts, all types, dry-roasted, without salt"],
-["c170273", "Chocolate negro 70–85 %", "Frutos secos y picoteo", 20, "2 onzas", 598.0, 7.79, 45.9, 42.63, "USDA FoodData Central 170273 · Chocolate, dark, 70-85% cacao solids"],
-["c167587", "Chocolate con leche", "Frutos secos y picoteo", 20, "2 onzas", 535.0, 7.65, 59.4, 29.66, "USDA FoodData Central 167587 · Candies, milk chocolate"],
-["c169677", "Papas fritas de bolsa", "Frutos secos y picoteo", 30, "1 bolsa pequeña", 532.0, 6.39, 53.83, 33.98, "USDA FoodData Central 169677 · Snacks, potato chips, plain, salted"],
-["c167575", "Helado de vainilla", "Frutos secos y picoteo", 70, "1 bola grande", 207.0, 3.5, 23.6, 11.0, "USDA FoodData Central 167575 · Ice creams, vanilla"],
-["c170317", "Pizza de queso", "Platos", 200, "2 porciones", 268.0, 10.36, 29.02, 12.28, "USDA FoodData Central 170317 · Pizza, cheese topping, regular crust, frozen, cooked"],
-["c173180", "Proteína whey en polvo", "Suplementos", 30, "1 cacito", 352.0, 78.13, 6.25, 1.56, "USDA FoodData Central 173180 · Beverages, Protein powder whey based"],
-["r171891-170872180", "Café con leche (semidesnatada)", "Bebidas", 180, "1 taza", 36.5, 2.83, 4.44, 0.84, "Receta orientativa con USDA FoodData Central: 30 g Beverages, coffee, brewed, espresso, restaurant-prepared (171891) + 150 g Milk, lowfat, fluid, 1% milkfat, with added vitamin A and vitamin D (170872)"],
-["r171891-171265180", "Café con leche (entera)", "Bebidas", 180, "1 taza", 52.33, 2.65, 4.28, 2.74, "Receta orientativa con USDA FoodData Central: 30 g Beverages, coffee, brewed, espresso, restaurant-prepared (171891) + 150 g Milk, whole, 3.25% milkfat, with added vitamin D (171265)"],
-["r171891-17087260", "Cortado (semidesnatada)", "Bebidas", 60, "1 vaso pequeño", 25.5, 1.75, 3.33, 0.57, "Receta orientativa con USDA FoodData Central: 30 g Beverages, coffee, brewed, espresso, restaurant-prepared (171891) + 30 g Milk, lowfat, fluid, 1% milkfat, with added vitamin A and vitamin D (170872)"],
-["r171891-171275-17126580", "Leche y leche", "Bebidas", 80, "1 vaso pequeño", 106.5, 3.2, 16.03, 3.46, "Receta orientativa con USDA FoodData Central: 30 g Beverages, coffee, brewed, espresso, restaurant-prepared (171891) + 20 g Milk, canned, condensed, sweetened (171275) + 30 g Milk, whole, 3.25% milkfat, with added vitamin D (171265)"]
+["c171891", "Café solo (espresso)", "Bebidas", 30.0, "1 taza pequeña (30 ml)", 9.0, 0.12, 1.67, 0.18, "USDA FoodData Central 171891 · Beverages, coffee, brewed, espresso, restaurant-prepared", 0.0, 30, 1.0],
+["c171889", "Café descafeinado", "Bebidas", 150.0, "1 taza (150 ml)", 0.0, 0.1, 0.0, 0.0, "USDA FoodData Central 171889 · Beverages, coffee, brewed, prepared with tap water, decaffeinated", 0.0, 150, 1.0],
+["c171890", "Café de cafetera o americano", "Bebidas", 150.0, "1 taza (150 ml)", 1.0, 0.12, 0.0, 0.02, "USDA FoodData Central 171890 · Beverages, coffee, brewed, prepared with tap water", 0.0, 150, 1.0],
+["c173227", "Té negro", "Bebidas", 200.0, "1 taza (200 ml)", 1.0, 0.0, 0.3, 0.0, "USDA FoodData Central 173227 · Beverages, tea, black, brewed, prepared with tap water", 0.0, 200, 1.0],
+["c171265", "Leche entera", "Lácteos", 206.0, "1 vaso (200 ml)", 61.0, 3.15, 4.8, 3.25, "USDA FoodData Central 171265 · Milk, whole, 3.25% milkfat, with added vitamin D", 5.05, 200, 1.03],
+["c170872", "Leche semidesnatada (ref. leche 1 %)", "Lácteos", 206.0, "1 vaso (200 ml)", 42.0, 3.37, 4.99, 0.97, "USDA FoodData Central 170872 · Milk, lowfat, fluid, 1% milkfat, with added vitamin A and vitamin D", 5.2, 200, 1.03],
+["c171269", "Leche desnatada", "Lácteos", 206.0, "1 vaso (200 ml)", 34.0, 3.37, 4.96, 0.08, "USDA FoodData Central 171269 · Milk, nonfat, fluid, with added vitamin A and vitamin D (fat free or skim)", 5.09, 200, 1.03],
+["c172446", "Bebida de soja", "Lácteos", 206.0, "1 vaso (200 ml)", 54.0, 3.27, 6.28, 1.75, "USDA FoodData Central 172446 · Soymilk, original and vanilla, unfortified", 3.99, 200, 1.03],
+["c170880", "Batido de cacao (ref. leche con chocolate semidesnatada)", "Lácteos", 208.0, "1 brik o vaso (200 ml)", 76.0, 2.99, 12.13, 1.9, "USDA FoodData Central 170880 · Milk, chocolate, fluid, commercial, reduced fat, with added vitamin A and vitamin D", 9.55, 200, 1.04],
+["c171284", "Yogur natural entero", "Lácteos", 125, "1 yogur", 61.0, 3.47, 4.66, 3.25, "USDA FoodData Central 171284 · Yogurt, plain, whole milk", 4.66, null, null],
+["c170887", "Yogur natural desnatado", "Lácteos", 125, "1 yogur", 56.0, 5.73, 7.68, 0.18, "USDA FoodData Central 170887 · Yogurt, plain, skim milk", 7.68, null, null],
+["c172223", "Queso fresco", "Lácteos", 60, "1 porción", 299.0, 18.09, 2.98, 23.82, "USDA FoodData Central 172223 · Cheese, fresh, queso fresco", 2.32, null, null],
+["c173414", "Queso curado (ref. cheddar)", "Lácteos", 30, "2 lonchas", 403.0, 22.87, 3.37, 33.31, "USDA FoodData Central 173414 · Cheese, cheddar (Includes foods for USDA's Food Distribution Program)", 0.48, null, null],
+["c170845", "Mozzarella", "Lácteos", 30, "1 porción", 299.0, 22.17, 2.4, 22.14, "USDA FoodData Central 170845 · Cheese, mozzarella, whole milk", 0.0, null, null],
+["c169655", "Azúcar", "Desayuno", 7, "1 sobre", 387.0, 0.0, 99.98, 0.0, "USDA FoodData Central 169655 · Sugars, granulated", 99.8, null, null],
+["c171275", "Leche condensada", "Desayuno", 20, "1 cucharada colmada", 321.0, 7.91, 54.4, 8.7, "USDA FoodData Central 171275 · Milk, canned, condensed, sweetened", 54.4, null, null],
+["c169640", "Miel", "Desayuno", 20, "1 cucharada", 304.0, 0.3, 82.4, 0.0, "USDA FoodData Central 169640 · Honey", 82.12, null, null],
+["c169641", "Mermelada", "Desayuno", 20, "1 cucharada", 278.0, 0.37, 68.86, 0.07, "USDA FoodData Central 169641 · Jams and preserves", 48.5, null, null],
+["c173410", "Mantequilla", "Desayuno", 10, "1 porción", 717.0, 0.85, 0.06, 81.11, "USDA FoodData Central 173410 · Butter, salted", 0.06, null, null],
+["c171413", "Aceite de oliva", "Desayuno", 10, "1 cucharada", 884.0, 0.0, 0.0, 100.0, "USDA FoodData Central 171413 · Oil, olive, salad or cooking", 0.0, null, null],
+["c172675", "Pan blanco de barra", "Pan y cereales", 60, "1/4 de barra", 272.0, 10.75, 51.88, 2.42, "USDA FoodData Central 172675 · Bread, french or vienna (includes sourdough)", 4.62, null, null],
+["c174924", "Pan de molde blanco", "Pan y cereales", 30, "1 rebanada", 266.0, 8.85, 49.42, 3.33, "USDA FoodData Central 174924 · Bread, white, commercially prepared (includes soft bread crumbs)", 5.67, null, null],
+["c172688", "Pan integral", "Pan y cereales", 30, "1 rebanada", 252.0, 12.45, 42.71, 3.5, "USDA FoodData Central 172688 · Bread, whole-wheat, commercially prepared", 4.34, null, null],
+["c173904", "Copos de avena (crudos)", "Pan y cereales", 40, "4 cucharadas", 379.0, 13.15, 67.7, 6.52, "USDA FoodData Central 173904 · Cereals, oats, regular and quick, not fortified, dry", 0.99, null, null],
+["c174987", "Cruasán de mantequilla", "Pan y cereales", 60, "1 unidad", 406.0, 8.2, 45.8, 21.0, "USDA FoodData Central 174987 · Croissants, butter", 11.26, null, null],
+["c174950", "Galletas de mantequilla", "Pan y cereales", 30, "4 galletas", 467.0, 6.1, 68.9, 18.8, "USDA FoodData Central 174950 · Cookies, butter, commercially prepared, enriched", 20.24, null, null],
+["c168878", "Arroz blanco cocido", "Pan y cereales", 150, "1 plato pequeño", 130.0, 2.69, 28.17, 0.28, "USDA FoodData Central 168878 · Rice, white, long-grain, regular, enriched, cooked", 0.05, null, null],
+["c169737", "Pasta cocida", "Pan y cereales", 200, "1 plato", 158.0, 5.8, 30.86, 0.93, "USDA FoodData Central 169737 · Pasta, cooked, enriched, without added salt", 0.56, null, null],
+["c170440", "Papas cocidas (patata)", "Pan y cereales", 200, "2 medianas", 86.0, 1.71, 20.01, 0.1, "USDA FoodData Central 170440 · Potatoes, boiled, cooked without skin, flesh, without salt", 0.89, null, null],
+["c168445", "Papas fritas de horno (congeladas)", "Pan y cereales", 100, "1 ración", 148.0, 2.57, 26.98, 3.76, "USDA FoodData Central 168445 · Potatoes, french fried, steak fries, salt added in processing, frozen, oven-heated", 0.25, null, null],
+["c168484", "Batata cocida", "Pan y cereales", 150, "1 mediana", 76.0, 1.37, 17.72, 0.14, "USDA FoodData Central 168484 · Sweet potato, cooked, boiled, without skin", 5.74, null, null],
+["c172421", "Lentejas cocidas", "Legumbres", 200, "1 plato", 116.0, 9.02, 20.13, 0.38, "USDA FoodData Central 172421 · Lentils, mature seeds, cooked, boiled, without salt", 1.8, null, null],
+["c173757", "Garbanzos cocidos", "Legumbres", 200, "1 plato", 164.0, 8.86, 27.42, 2.59, "USDA FoodData Central 173757 · Chickpeas (garbanzo beans, bengal gram), mature seeds, cooked, boiled, without salt", 4.8, null, null],
+["c175203", "Alubias blancas cocidas", "Legumbres", 200, "1 plato", 139.0, 9.73, 25.09, 0.35, "USDA FoodData Central 175203 · Beans, white, mature seeds, cooked, boiled, without salt", 0.34, null, null],
+["c171287", "Huevo crudo o cocido", "Carne, pescado y huevos", 50, "1 huevo M sin cáscara", 143.0, 12.56, 0.72, 9.51, "USDA FoodData Central 171287 · Egg, whole, raw, fresh", 0.37, null, null],
+["c173423", "Huevo frito", "Carne, pescado y huevos", 46, "1 huevo", 196.0, 13.61, 0.83, 14.84, "USDA FoodData Central 173423 · Egg, whole, cooked, fried", 0.4, null, null],
+["c173424", "Huevo duro", "Carne, pescado y huevos", 50, "1 huevo", 155.0, 12.58, 1.12, 10.61, "USDA FoodData Central 173424 · Egg, whole, cooked, hard-boiled", 1.12, null, null],
+["c171477", "Pechuga de pollo asada", "Carne, pescado y huevos", 150, "1 filete", 165.0, 31.02, 0.0, 3.57, "USDA FoodData Central 171477 · Chicken, broilers or fryers, breast, meat only, cooked, roasted", 0.0, null, null],
+["c168285", "Lomo de cerdo a la plancha", "Carne, pescado y huevos", 150, "1 filete", 162.0, 30.02, 0.0, 4.65, "USDA FoodData Central 168285 · Pork, fresh, loin, center loin (chops), boneless, separable lean only, cooked, pan-broiled", 0.0, null, null],
+["c174032", "Carne picada de ternera 85/15 cocinada", "Carne, pescado y huevos", 120, "1 hamburguesa", 250.0, 25.93, 0.0, 15.41, "USDA FoodData Central 174032 · Beef, ground, 85% lean meat / 15% fat, patty, cooked, broiled", 0.0, null, null],
+["c173864", "Jamón cocido (york)", "Carne, pescado y huevos", 30, "2 lonchas", 164.0, 16.6, 3.63, 8.8, "USDA FoodData Central 173864 · Ham, sliced, regular (approximately 11% fat)", 1.0, null, null],
+["c172941", "Pechuga de pavo en lonchas", "Carne, pescado y huevos", 30, "2 lonchas", 106.0, 14.81, 2.2, 3.77, "USDA FoodData Central 172941 · Turkey breast, sliced, prepackaged", 0.91, null, null],
+["c173859", "Chorizo crudo", "Carne, pescado y huevos", 30, "5 rodajas", 296.0, 13.63, 3.78, 25.1, "USDA FoodData Central 173859 · Sausage, pork, chorizo, link or ground, raw", 0.0, null, null],
+["c173709", "Atún claro al natural (escurrido)", "Carne, pescado y huevos", 56, "1 lata pequeña", 86.0, 19.44, 0.0, 0.96, "USDA FoodData Central 173709 · Fish, tuna, light, canned in water, drained solids (Includes foods for USDA's Food Distribution Program)", 0.0, null, null],
+["c173708", "Atún claro en aceite (escurrido)", "Carne, pescado y huevos", 56, "1 lata pequeña", 198.0, 29.13, 0.0, 8.21, "USDA FoodData Central 173708 · Fish, tuna, light, canned in oil, drained solids", 0.0, null, null],
+["c175139", "Sardinas en aceite (escurridas)", "Carne, pescado y huevos", 60, "1 lata pequeña", 208.0, 24.62, 0.0, 11.45, "USDA FoodData Central 175139 · Fish, sardine, Atlantic, canned in oil, drained solids with bone", 0.0, null, null],
+["c175168", "Salmón a la plancha", "Carne, pescado y huevos", 150, "1 filete", 206.0, 22.1, 0.0, 12.35, "USDA FoodData Central 175168 · Fish, salmon, Atlantic, farmed, cooked, dry heat", 0.0, null, null],
+["c171956", "Bacalao cocinado", "Carne, pescado y huevos", 150, "1 filete", 105.0, 22.83, 0.0, 0.86, "USDA FoodData Central 171956 · Fish, cod, Atlantic, cooked, dry heat", 0.0, null, null],
+["c171971", "Gambas cocidas", "Carne, pescado y huevos", 100, "1 ración", 119.0, 22.78, 1.52, 1.7, "USDA FoodData Central 171971 · Crustaceans, shrimp, mixed species, cooked, moist heat (may contain additives to retain moisture)", 0.0, null, null],
+["c171982", "Calamares fritos", "Carne, pescado y huevos", 100, "1 ración", 175.0, 17.94, 7.79, 7.48, "USDA FoodData Central 171982 · Mollusks, squid, mixed species, cooked, fried", null, null, null],
+["c173944", "Plátano", "Fruta", 120, "1 mediano sin piel", 89.0, 1.09, 22.84, 0.33, "USDA FoodData Central 173944 · Bananas, raw", 12.23, null, null],
+["c171688", "Manzana", "Fruta", 180, "1 mediana", 52.0, 0.26, 13.81, 0.17, "USDA FoodData Central 171688 · Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)", 10.39, null, null],
+["c169097", "Naranja", "Fruta", 150, "1 mediana sin piel", 47.0, 0.94, 11.75, 0.12, "USDA FoodData Central 169097 · Oranges, raw, all commercial varieties", 9.35, null, null],
+["c167776", "Pera", "Fruta", 170, "1 mediana", 63.0, 0.39, 15.01, 0.16, "USDA FoodData Central 167776 · Pears, raw, bartlett (Includes foods for USDA's Food Distribution Program)", 9.69, null, null],
+["c167762", "Fresas", "Fruta", 150, "1 bol", 32.0, 0.67, 7.68, 0.3, "USDA FoodData Central 167762 · Strawberries, raw", 4.89, null, null],
+["c174683", "Uvas", "Fruta", 100, "1 racimo pequeño", 69.0, 0.72, 18.1, 0.16, "USDA FoodData Central 174683 · Grapes, red or green (European type, such as Thompson seedless), raw", 15.48, null, null],
+["c167765", "Sandía", "Fruta", 300, "1 tajada", 30.0, 0.61, 7.55, 0.15, "USDA FoodData Central 167765 · Watermelon, raw", 6.2, null, null],
+["c169092", "Melón", "Fruta", 200, "1 tajada", 34.0, 0.84, 8.16, 0.19, "USDA FoodData Central 169092 · Melons, cantaloupe, raw", 7.86, null, null],
+["c168153", "Kiwi", "Fruta", 75, "1 unidad", 61.0, 1.14, 14.66, 0.52, "USDA FoodData Central 168153 · Kiwifruit, green, raw", 8.99, null, null],
+["c169926", "Papaya", "Fruta", 150, "1 ración", 43.0, 0.47, 10.82, 0.26, "USDA FoodData Central 169926 · Papayas, raw", 7.82, null, null],
+["c169910", "Mango", "Fruta", 150, "1/2 mango", 60.0, 0.82, 14.98, 0.38, "USDA FoodData Central 169910 · Mangos, raw", 13.66, null, null],
+["c171705", "Aguacate", "Fruta", 75, "1/2 aguacate", 160.0, 2.0, 8.53, 14.66, "USDA FoodData Central 171705 · Avocados, raw, all commercial varieties", 0.66, null, null],
+["c173647", "Agua", "Bebidas", 250.0, "1 vaso (250 ml)", 0.0, 0.0, 0.0, 0.0, "USDA FoodData Central 173647 · Beverages, water, tap, drinking", 0.0, 250, 1.0],
+["c174842", "Agua con gas", "Bebidas", 250.0, "1 vaso (250 ml)", 0.0, 0.0, 0.0, 0.0, "USDA FoodData Central 174842 · Beverages, carbonated, club soda", 0.0, 250, 1.0],
+["c169098", "Zumo de naranja natural", "Bebidas", 208.0, "1 vaso (200 ml)", 45.0, 0.7, 10.4, 0.2, "USDA FoodData Central 169098 · Orange juice, raw (Includes foods for USDA's Food Distribution Program)", 8.4, 200, 1.04],
+["c169100", "Zumo de naranja envasado", "Bebidas", 208.0, "1 vaso (200 ml)", 49.0, 0.68, 11.54, 0.12, "USDA FoodData Central 169100 · Orange juice, chilled, includes from concentrate", 8.31, 200, 1.04],
+["c167771", "Zumo de manzana envasado", "Bebidas", 208.0, "1 vaso (200 ml)", 46.0, 0.1, 11.3, 0.13, "USDA FoodData Central 167771 · Apple juice, canned or bottled, unsweetened, with added ascorbic acid", 9.62, 200, 1.04],
+["c168187", "Zumo de piña envasado", "Bebidas", 208.0, "1 vaso (200 ml)", 53.0, 0.36, 12.87, 0.12, "USDA FoodData Central 168187 · Pineapple juice, canned or bottled, unsweetened, with added ascorbic acid", 9.98, 200, 1.04],
+["c174852", "Refresco de cola", "Bebidas", 343.2, "1 lata (330 ml)", 42.0, 0.0, 10.36, 0.25, "USDA FoodData Central 174852 · Beverages, carbonated, cola, regular", 9.94, 330, 1.04],
+["c173205", "Refresco de lima-limón", "Bebidas", 343.2, "1 lata (330 ml)", 41.0, 0.09, 10.42, 0.0, "USDA FoodData Central 173205 · Beverages, carbonated, lemon-lime soda, no caffeine", 10.38, 330, 1.04],
+["c171869", "Tónica", "Bebidas", 206.0, "1 botellín (200 ml)", 34.0, 0.0, 8.8, 0.0, "USDA FoodData Central 171869 · Beverages, carbonated, tonic water", 8.8, 200, 1.03],
+["c175108", "Bebida isotónica (ref. Powerade)", "Bebidas", 510.0, "1 botella (500 ml)", 32.0, 0.0, 7.84, 0.05, "USDA FoodData Central 175108 · Beverages, COCA-COLA, POWERADE, lemon-lime flavored, ready-to-drink", 6.11, 500, 1.02],
+["c173210", "Bebida energética (ref. Red Bull)", "Bebidas", 260.0, "1 lata (250 ml)", 43.0, 0.46, 10.23, 0.0, "USDA FoodData Central 173210 · Beverages, Energy drink, RED BULL", 10.22, 250, 1.04],
+["c175099", "Refresco de cola sin azúcar", "Bebidas", 330.0, "1 lata (330 ml)", 2.0, 0.11, 0.29, 0.03, "USDA FoodData Central 175099 · Beverages, carbonated, low calorie, cola or pepper-type, with aspartame, contains caffeine", 0.0, 330, 1.0],
+["c168746", "Cerveza", "Bebidas", 333.3, "1 lata o tercio (330 ml)", 43.0, 0.46, 3.55, 0.0, "USDA FoodData Central 168746 · Alcoholic beverage, beer, regular, all", 0.0, 330, 1.01],
+["c168746b", "Caña de cerveza", "Bebidas", 202.0, "1 caña (200 ml)", 43.0, 0.46, 3.55, 0.0, "USDA FoodData Central 168746 · Alcoholic beverage, beer, regular, all", 0.0, 200, 1.01],
+["c173190", "Vino tinto", "Bebidas", 148.5, "1 copa (150 ml)", 85.0, 0.07, 2.61, 0.0, "USDA FoodData Central 173190 · Alcoholic beverage, wine, table, red", 0.62, 150, 0.99],
+["c174837", "Vino blanco", "Bebidas", 148.5, "1 copa (150 ml)", 82.0, 0.07, 2.6, 0.0, "USDA FoodData Central 174837 · Alcoholic beverage, wine, table, white", 0.96, 150, 0.99],
+["c170457", "Tomate", "Verdura", 120, "1 mediano", 18.0, 0.88, 3.89, 0.2, "USDA FoodData Central 170457 · Tomatoes, red, ripe, raw, year round average", 2.63, null, null],
+["c169248", "Lechuga", "Verdura", 80, "1 plato de ensalada", 14.0, 0.9, 2.97, 0.14, "USDA FoodData Central 169248 · Lettuce, iceberg (includes crisphead types), raw", 1.97, null, null],
+["c170000", "Cebolla", "Verdura", 50, "1/2 pequeña", 40.0, 1.1, 9.34, 0.1, "USDA FoodData Central 170000 · Onions, raw", 4.24, null, null],
+["c170393", "Zanahoria", "Verdura", 80, "1 mediana", 41.0, 0.93, 9.58, 0.24, "USDA FoodData Central 170393 · Carrots, raw", 4.74, null, null],
+["c169967", "Brócoli cocido", "Verdura", 150, "1 plato", 35.0, 2.38, 7.18, 0.41, "USDA FoodData Central 169967 · Broccoli, cooked, boiled, drained, without salt", 1.39, null, null],
+["c170108", "Pimiento rojo", "Verdura", 75, "1/2 pimiento", 26.0, 0.99, 6.03, 0.3, "USDA FoodData Central 170108 · Peppers, sweet, red, raw", 4.2, null, null],
+["c168409", "Pepino", "Verdura", 100, "1/2 pepino", 15.0, 0.65, 3.63, 0.11, "USDA FoodData Central 168409 · Cucumber, with peel, raw", 1.67, null, null],
+["c169291", "Calabacín", "Verdura", 150, "1/2 calabacín", 17.0, 1.21, 3.11, 0.32, "USDA FoodData Central 169291 · Squash, summer, zucchini, includes skin, raw", 2.5, null, null],
+["c168462", "Espinacas crudas", "Verdura", 60, "1 plato de ensalada", 23.0, 2.86, 3.63, 0.39, "USDA FoodData Central 168462 · Spinach, raw", 0.42, null, null],
+["c170158", "Almendras tostadas", "Frutos secos y picoteo", 30, "1 puñado", 598.0, 20.96, 21.01, 52.54, "USDA FoodData Central 170158 · Nuts, almonds, dry roasted, without salt added", 4.86, null, null],
+["c170187", "Nueces", "Frutos secos y picoteo", 30, "1 puñado", 654.0, 15.23, 13.71, 65.21, "USDA FoodData Central 170187 · Nuts, walnuts, english", 2.61, null, null],
+["c173806", "Cacahuetes tostados", "Frutos secos y picoteo", 30, "1 puñado", 587.0, 24.35, 21.26, 49.66, "USDA FoodData Central 173806 · Peanuts, all types, dry-roasted, without salt", 4.9, null, null],
+["c170273", "Chocolate negro 70–85 %", "Frutos secos y picoteo", 20, "2 onzas", 598.0, 7.79, 45.9, 42.63, "USDA FoodData Central 170273 · Chocolate, dark, 70-85% cacao solids", 23.99, null, null],
+["c167587", "Chocolate con leche", "Frutos secos y picoteo", 20, "2 onzas", 535.0, 7.65, 59.4, 29.66, "USDA FoodData Central 167587 · Candies, milk chocolate", 51.5, null, null],
+["c169677", "Papas fritas de bolsa", "Frutos secos y picoteo", 30, "1 bolsa pequeña", 532.0, 6.39, 53.83, 33.98, "USDA FoodData Central 169677 · Snacks, potato chips, plain, salted", 0.33, null, null],
+["c167575", "Helado de vainilla", "Frutos secos y picoteo", 70, "1 bola grande", 207.0, 3.5, 23.6, 11.0, "USDA FoodData Central 167575 · Ice creams, vanilla", 21.22, null, null],
+["c170317", "Pizza de queso", "Platos", 200, "2 porciones", 268.0, 10.36, 29.02, 12.28, "USDA FoodData Central 170317 · Pizza, cheese topping, regular crust, frozen, cooked", 3.57, null, null],
+["c173180", "Proteína whey en polvo", "Suplementos", 30, "1 cacito", 352.0, 78.13, 6.25, 1.56, "USDA FoodData Central 173180 · Beverages, Protein powder whey based", 0.0, null, null],
+["r171891-170872180", "Café con leche (semidesnatada)", "Bebidas", 180, "1 taza (175 ml)", 36.5, 2.828, 4.437, 0.838, "Receta orientativa con USDA FoodData Central: 30 g Beverages, coffee, brewed, espresso, restaurant-prepared (171891) + 150 g Milk, lowfat, fluid, 1% milkfat, with added vitamin A and vitamin D (170872)", 4.333, 175, 1.03],
+["r171891-171265180", "Café con leche (entera)", "Bebidas", 180, "1 taza (175 ml)", 52.333, 2.645, 4.278, 2.738, "Receta orientativa con USDA FoodData Central: 30 g Beverages, coffee, brewed, espresso, restaurant-prepared (171891) + 150 g Milk, whole, 3.25% milkfat, with added vitamin D (171265)", 4.208, 175, 1.03],
+["r171891-17087260", "Cortado (semidesnatada)", "Bebidas", 60, "1 vaso pequeño (60 ml)", 25.5, 1.745, 3.33, 0.575, "Receta orientativa con USDA FoodData Central: 30 g Beverages, coffee, brewed, espresso, restaurant-prepared (171891) + 30 g Milk, lowfat, fluid, 1% milkfat, with added vitamin A and vitamin D (170872)", 2.6, 60, 1.02],
+["r171891-171275-17126580", "Leche y leche", "Bebidas", 80, "1 vaso pequeño (75 ml)", 106.5, 3.204, 16.026, 3.461, "Receta orientativa con USDA FoodData Central: 30 g Beverages, coffee, brewed, espresso, restaurant-prepared (171891) + 20 g Milk, canned, condensed, sweetened (171275) + 30 g Milk, whole, 3.25% milkfat, with added vitamin D (171265)", 15.494, 75, 1.1]
 ];
-const COMMON_FOODS=COMMON.map(([id,name,cat,g,por,kcal,p,c,f,src])=>({id,name,cat,g,por,kcal,p,c,f,src,base:'100g',common:true}));
+const COMMON_FOODS=COMMON.map(([id,name,cat,g,por,kcal,p,c,f,src,s,ml,dens])=>({id,name,cat,g,por,kcal,p,c,f,src,s,ml,dens,drink:!!ml,base:'100g',common:true}));
+/* Azúcar añadido a una bebida: sobre de 7 g de azúcar blanco (USDA FoodData Central 169655, 387 kcal y 99,98 g de hidratos por 100 g). */
+const SOBRE_G=7,SUGAR={kcal:387,c:99.98};
+let fdSugar=0;
 let fdMeal='Desayuno',fdSel=null,fdMode='mine',fdUnit='g';
 function defaultMeal(){const h=new Date().getHours();return h<11?'Desayuno':h<13?'Media mañana':h<17?'Almuerzo':h<20?'Merienda':'Cena'}
 $('mealChips').innerHTML=MEALS.map(m=>'<label><input type="radio" name="fdmeal" value="'+m+'"><span>'+m+'</span></label>').join('');
@@ -1389,7 +1413,7 @@ function openFood(meal){
 function fdRow(f){
   const li=make('li'),b=make('button');b.type='button';b.setAttribute('aria-pressed',String(fdSel?.id===f.id));
   const t=make('span',undefined,'t');
-  const info=f.common?f.por+' ('+f.g+' g) · '+f.cat:(f.base==='ud'?'Mío · por unidad':'Mío · por 100 g');
+  const info=f.common?(f.drink?f.por+(f.s!=null?' · '+(f.s*f.g/100<0.05?'0':fmt(f.s*f.g/100))+' g azúcar':''):f.por+' ('+f.g+' g)')+' · '+f.cat:(f.base==='ud'?'Mío · por unidad':'Mío · por 100 g');
   t.append(make('b',f.name),make('small',info));
   const k=f.common?f.kcal*f.g/100:f.kcal;
   b.append(t,make('span',int(k)+' kcal','v'));b.onclick=()=>pickFood(f);li.append(b);return li;
@@ -1398,30 +1422,33 @@ function renderFdList(){
   const q=norm($('fdSearch').value.trim()),ul=$('fdList');ul.replaceChildren();
   const words=q.split(/\s+/).filter(Boolean),match=f=>words.every(w=>norm(f.name+' '+(f.cat||'')).includes(w));
   const mine=data.foods.filter(match).sort((a,b)=>a.name.localeCompare(b.name,'es'));
-  const common=COMMON_FOODS.filter(match);
+  const starts=f=>words.every(w=>norm(f.name).split(/[^a-z0-9ñ]+/).some(x=>x.startsWith(w)))?0:1;
+  const common=COMMON_FOODS.filter(match).map((f,i)=>[starts(f),i,f]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
   if(mine.length){ul.append(make('li','Mis alimentos','legend'));mine.slice(0,40).forEach(f=>ul.append(fdRow(f)))}
   if(common.length){const h=make('li',q?'Alimentos comunes':'Alimentos comunes (valores aproximados)','legend');h.style.marginTop='12px';ul.append(h);common.slice(0,q?60:100).forEach(f=>ul.append(fdRow(f)))}
   if(!mine.length&&!common.length)ul.append(make('li','Sin resultados. Prueba otra palabra, usa la entrada rápida o crea el alimento con su etiqueta.','empty'));
 }
-function setFdUnit(u){fdUnit=u;setRadio('fdunit',u);const ud=u==='rac'||fdSel?.base==='ud';$('fdUnit').textContent=fdSel?.base==='ud'?'ud':u==='rac'?'rac.':'g';$('fdQtyLbl').textContent=fdSel?.base==='ud'?'Unidades o raciones':u==='rac'?'Número de raciones ('+fdSel.por+' = '+fdSel.g+' g)':'Cantidad en gramos';$('fdQty').value=ud?'1':String(fdSel?.common?fdSel.g:100);fdPreview()}
+function setFdUnit(u){fdUnit=u;setRadio('fdunit',u);const ud=u==='rac'||fdSel?.base==='ud';const dr=!!fdSel?.drink;$('fdUnit').textContent=fdSel?.base==='ud'?'ud':u==='rac'?'rac.':dr?'ml':'g';$('fdQtyLbl').textContent=fdSel?.base==='ud'?'Unidades o raciones':u==='rac'?'Número de raciones ('+(dr?fdSel.por.replace(/ \((\d+) ml\)$/,' = $1 ml'):fdSel.por+' = '+fdSel.g+' g')+')':dr?'Cantidad en mililitros':'Cantidad en gramos';$('fdQty').value=ud?'1':String(fdSel?.common?(dr?fdSel.ml:fdSel.g):100);fdPreview()}
 document.querySelectorAll('input[name=fdunit]').forEach(r=>r.onchange=()=>setFdUnit(r.value));
+document.querySelectorAll('input[name=fdsugar]').forEach(r=>r.onchange=()=>{fdSugar=Number(r.value);fdPreview()});
 function pickFood(f){
   fdSel=f;$('fdPicked').hidden=false;$('fdName').textContent=f.name;
   $('fdSrc').textContent=f.common?'Valor aproximado · '+f.src:(f.src?'Fuente: '+f.src:'');
-  $('fdUnits').hidden=!f.common;
+  $('fdUnits').hidden=!f.common;$('fdUnitG').textContent=f.drink?'Mililitros':'Gramos';
+  $('fdSugarBox').hidden=!f.drink;fdSugar=0;setRadio('fdsugar','0');
   setFdUnit(f.common?'rac':(f.base==='ud'?'rac':'g'));
   renderFdList();$('fdPicked').scrollIntoView({block:'nearest',behavior:'smooth'});$('fdQty').focus();$('fdQty').select();
 }
-function fdGrams(){const q=parseNum($('fdQty').value);if(!Number.isFinite(q)||q<=0)return null;if(fdSel.base==='ud')return q<=50?{qty:q,k:q}:null;const g=fdSel.common&&fdUnit==='rac'?q*fdSel.g:q;return g<=5000&&(fdUnit!=='rac'||q<=20)?{qty:Math.round(g*10)/10,k:g/100}:null}
-function fdCalc(){if(!fdSel)return null;const r=fdGrams();if(!r)return null;return {qty:r.qty,kcal:fdSel.kcal*r.k,p:fdSel.p*r.k,c:fdSel.c*r.k,f:fdSel.f*r.k}}
-function fdPreview(){const r=fdCalc(),p=$('fdPreview');p.replaceChildren();if(!r){p.append(make('span','Escribe una cantidad válida.'));return}const b=make('span');b.append(make('b',int(r.kcal)),' kcal');p.append(b);if(fdSel.common||fdSel.base!=='ud')p.append(make('span',fmt(r.qty,0)+' g'));p.append(make('span','Proteína '+fmt(r.p)+' g'),make('span','Hidratos '+fmt(r.c)+' g'),make('span','Grasa '+fmt(r.f)+' g'))}
+function fdGrams(){const q=parseNum($('fdQty').value);if(!Number.isFinite(q)||q<=0)return null;if(fdSel.base==='ud')return q<=50?{qty:q,k:q}:null;const dr=!!fdSel.drink,g=fdSel.common&&fdUnit==='rac'?q*fdSel.g:dr?q*fdSel.dens:q,ml=dr?(fdUnit==='rac'?q*fdSel.ml:q):0;return g<=5000&&(fdUnit!=='rac'||q<=20)?{qty:Math.round((dr?ml:g)*10)/10,g,k:g/100}:null}
+function fdCalc(){if(!fdSel)return null;const r=fdGrams();if(!r)return null;const add=fdSel.drink?fdSugar*SOBRE_G/100:0,s=fdSel.s==null?null:fdSel.s*r.k+add*100;return {qty:r.qty,g:r.g,kcal:fdSel.kcal*r.k+SUGAR.kcal*add,p:fdSel.p*r.k,c:fdSel.c*r.k+SUGAR.c*add,f:fdSel.f*r.k,s,added:fdSugar*SOBRE_G}}
+function fdPreview(){const r=fdCalc(),p=$('fdPreview');p.replaceChildren();if(!r){p.append(make('span','Escribe una cantidad válida.'));return}const b=make('span');b.append(make('b',int(r.kcal)),' kcal');p.append(b);if(fdSel.common||fdSel.base!=='ud')p.append(make('span',fmt(r.qty,0)+(fdSel.drink?' ml':' g')));p.append(make('span','Proteína '+fmt(r.p)+' g'),make('span','Hidratos '+fmt(r.c)+' g'),make('span','Grasa '+fmt(r.f)+' g'));if(r.s!=null)p.append(make('span','Azúcares '+fmt(r.s)+' g'+(r.added?' (con '+fmt(r.added,0)+' g añadidos)':'')))}
 $('fdSearch').oninput=renderFdList;$('fdQty').oninput=fdPreview;
 $('fdAdd').onclick=()=>{
   let item;
   if(fdMode==='mine'){
     if(!fdSel){status('fdStatus','Elige un alimento de la lista.',true);return}
     const r=fdCalc();if(!r){status('fdStatus','Revisa la cantidad.',true);$('fdQty').focus();return}
-    item={id:uid(),meal:fdMeal,name:fdSel.name,qty:r.qty,unit:fdSel.base==='ud'?'ud':'g',kcal:r.kcal,p:r.p,c:r.c,f:r.f};
+    item={id:uid(),meal:fdMeal,name:fdSel.name+(fdSel.drink&&fdSugar?' + '+fdSugar+(fdSugar>1?' sobres':' sobre')+' de azúcar':''),qty:r.qty,unit:fdSel.base==='ud'?'ud':fdSel.drink?'ml':'g',kcal:r.kcal,p:r.p,c:r.c,f:r.f};if(r.s!=null)item.s=r.s;
   }else{
     const name=$('qName').value.trim();if(!name){status('fdStatus','Escribe qué has comido.',true);$('qName').focus();return}
     const v={};for(const [k,id,hi] of [['kcal','qKcal',5000],['p','qP',500],['c','qC',500],['f','qF',500]]){const s=$(id).value.trim();if(s===''){v[k]=null;continue}const n=parseNum(s);if(!Number.isFinite(n)||n<0||n>hi){status('fdStatus','Revisa los números (sin letras).',true);$(id).focus();return}v[k]=n}
