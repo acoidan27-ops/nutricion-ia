@@ -1094,7 +1094,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-tab],[data
 document.querySelector('.nav').addEventListener('keydown',e=>{const i=tabs.findIndex(b=>b.getAttribute('aria-selected')==='true');let n=null;if(e.key==='ArrowRight')n=(i+1)%tabs.length;else if(e.key==='ArrowLeft')n=(i-1+tabs.length)%tabs.length;if(n!==null){e.preventDefault();tab(tabs[n].dataset.tab,true)}});
 
 /* ---------- Día activo ---------- */
-let cur=today();
+let cur=today(),lastToday=cur;
+/* Si la app se queda abierta de un día para otro (el móvil la mantiene en segundo plano), pasa sola al día nuevo cuando estabas viendo «Hoy». */
+function rollDay(){const t=today();if(t===lastToday)return;if(cur===lastToday)cur=t;lastToday=t;renderAll()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)rollDay()});
+addEventListener('pageshow',rollDay);addEventListener('focus',rollDay);setInterval(rollDay,60000);
 function renderDatebars(){
   const t=today(),label=cur===t?'Hoy':cur===shiftDate(t,-1)?'Ayer':new Date(cur+'T12:00:00').toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'});
   document.querySelectorAll('[data-datebar]').forEach(bar=>{
