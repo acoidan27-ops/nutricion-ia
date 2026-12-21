@@ -135,6 +135,7 @@ textarea{resize:vertical;min-height:90px}
 </header>
 
 <main class="wrap">
+  <div id="updBar" class="card" role="status" hidden style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:12px"><span>Hay una versión nueva de la app.</span><button class="btn small-btn" type="button" id="updBtn">Actualizar</button></div>
 <nav class="nav" role="tablist" aria-label="Secciones">
   <button role="tab" id="tab-hoy" aria-selected="true" aria-controls="hoy" data-tab="hoy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>Hoy</button>
   <button role="tab" id="tab-comidas" aria-selected="false" aria-controls="comidas" data-tab="comidas" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v8a3 3 0 0 1-3 0V3M5.5 11v10M17 21V3c-2.5 1-4 4-4 8h4"/></svg>Comidas</button>
@@ -1099,6 +1100,26 @@ let cur=today(),lastToday=cur;
 function rollDay(){const t=today();if(t===lastToday)return;if(cur===lastToday)cur=t;lastToday=t;renderAll()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)rollDay()});
 addEventListener('pageshow',rollDay);addEventListener('focus',rollDay);setInterval(rollDay,60000);
+/* Versión nueva publicada: el móvil guarda una copia de la página. Se compara la fecha de esta copia con la del servidor; si hay una más nueva, se carga sola, o se avisa con un botón si estás escribiendo. */
+let updChecked=0;
+async function loadUpdate(){try{await fetch(location.pathname,{cache:'reload'})}catch{}location.reload()}
+async function checkUpdate(){
+  if(!/^https?:$/.test(location.protocol)||window.top!==window||Date.now()-updChecked<30000)return;
+  updChecked=Date.now();
+  try{
+    const r=await fetch(location.pathname+'?v='+Date.now(),{method:'HEAD',cache:'no-store'}),lm=r.headers.get('last-modified');
+    if(!r.ok||!lm)return;
+    const remote=Date.parse(lm),mine=Date.parse(document.lastModified);
+    if(!(remote>mine+1000))return;
+    let tried=null;try{tried=sessionStorage.getItem('nutricion-ia-upd');sessionStorage.setItem('nutricion-ia-upd',lm)}catch{tried=lm}
+    const busy=document.querySelector('dialog[open]')||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')||!$('registro').hidden;
+    if(!busy&&tried!==lm)return loadUpdate();
+    $('updBar').hidden=false;
+  }catch{}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
+addEventListener('pageshow',checkUpdate);addEventListener('focus',checkUpdate);setInterval(checkUpdate,300000);
+$('updBtn').onclick=loadUpdate;
 function renderDatebars(){
   const t=today(),label=cur===t?'Hoy':cur===shiftDate(t,-1)?'Ayer':new Date(cur+'T12:00:00').toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'});
   document.querySelectorAll('[data-datebar]').forEach(bar=>{
