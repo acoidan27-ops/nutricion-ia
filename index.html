@@ -52,6 +52,12 @@ button{cursor:pointer}
 .mark{width:36px;height:36px;border-radius:11px;background:var(--lime);color:#152e27;display:grid;place-items:center;font-size:20px}
 .sync[data-state=ok]{color:var(--lime)}
 .sync[data-state=err]{color:#ffb4a8}
+.bmi-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0 4px}
+.bmi-tag{font-size:14px;font-weight:750;padding:6px 12px;border-radius:30px;border:2px solid var(--z);color:var(--ink)}
+.bmi-scale{position:relative;margin:26px 0 8px}
+.bmi-bar{display:flex;gap:2px;height:12px}.bmi-bar i{display:block}.bmi-bar i:first-child{border-radius:6px 0 0 6px}.bmi-bar i:last-child{border-radius:0 6px 6px 0}
+.bmi-mark{position:absolute;top:-7px;width:4px;height:26px;margin-left:-2px;border-radius:3px;background:var(--ink);box-shadow:0 0 0 2px var(--card)}
+.bmi-lbl{display:flex;gap:2px;font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.25}.bmi-lbl span{text-align:center;min-width:0}
 .sync{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--hero-ink);background:rgba(255,255,255,.08);padding:5px 11px;border-radius:30px;white-space:nowrap}
 .hero h1{font-size:clamp(25px,5vw,40px);line-height:1.1;margin:20px 0 6px;letter-spacing:-.035em}
 .hero p{margin:0;color:var(--hero-ink)}
@@ -259,6 +265,11 @@ textarea{resize:vertical;min-height:90px}
     <div class="legend"><span><i style="background:var(--prot)"></i>Proteína</span><span><i style="background:var(--carb)"></i>Hidratos</span><span><i style="background:var(--fat)"></i>Grasa</span><span><i style="background:var(--muted);opacity:.45"></i>Sin desglose</span><span><i class="dash"></i>Objetivo</span></div>
     <div class="plot" id="kcalChart"></div>
     <div class="kpis" id="kcalKpis"></div>
+  </article>
+
+  <article class="card" id="bmiCard">
+    <h2>¿Estás en tu peso?</h2>
+    <div id="bmiBox"></div>
   </article>
 
   <article class="card">
@@ -577,6 +588,7 @@ textarea{resize:vertical;min-height:90px}
     <h2>Método</h2>
     <ul class="src">
       <li><b>Metabolismo basal</b> (Mifflin-St Jeor): 10 × peso + 6,25 × altura − 5 × edad, +5 en hombres y −161 en mujeres.</li>
+      <li><b>Peso saludable</b>: IMC = peso ÷ altura². Bajo peso, menos de 18,5; normal, 18,5–24,9; sobrepeso, 25–29,9; obesidad, 30 o más. Usa el último peso del Diario o, si no hay, el del perfil. La cintura se compara con la altura: la referencia es que no llegue a la mitad (solo con IMC menor de 35).</li>
       <li><b>Gasto base</b>: basal × factor de tu día a día (1,2 · 1,375 · 1,55), sin contar el deporte.</li>
       <li><b>Deporte</b>: (MET − 1) × peso × horas, con los valores MET del Compendio 2024. BodyPump no está en el Compendio: su valor (3,5 MET) sale del consumo de oxígeno medido en una clase real (12,3 ml/kg/min; Rustaden et al., 2020). Cada día se suma el deporte que registres.</li>
       <li><b>Alimentos comunes</b>: valores por 100 g de USDA FoodData Central. Las raciones (una taza, un vaso…) y las recetas de los cafés son orientativas: cámbialas por gramos si las conoces. Las bebidas se miden en mililitros: se pasan a gramos con una densidad aproximada (agua 1, leche 1,03, zumos y refrescos 1,04). Los azúcares son los totales que da USDA (en la bebida de avena, la suma de los azúcares que detalla su registro, FDC 2257046); el azúcar añadido a una bebida cuenta 7 g por sobre. Para productos concretos, la etiqueta del envase es más exacta.</li>
@@ -590,6 +602,7 @@ textarea{resize:vertical;min-height:90px}
     <ul class="src">
       <li><a href="https://pacompendium.com/" rel="noopener">2024 Adult Compendium of Physical Activities</a> (Herrmann et al., J Sport Health Sci 2024)</li>
       <li><a href="https://pubmed.ncbi.nlm.nih.gov/2305711/" rel="noopener">Mifflin et al., 1990</a>: ecuación del metabolismo basal</li>
+      <li><a href="https://www.nice.org.uk/guidance/NG246/chapter/Identifying-and-assessing-overweight-obesity-and-central-adiposity" rel="noopener">NICE NG246, 2025</a>: categorías de IMC y cintura/altura en adultos</li>
       <li><a href="https://www.aesan.gob.es/es/nutricion/recomendaciones-dieteticas" rel="noopener">AESAN</a>: recomendaciones de alimentación y actividad física</li>
       <li><a href="https://www.bedca.net/bdpub/" rel="noopener">BEDCA</a>: composición de alimentos en España</li>
       <li><a href="https://fdc.nal.usda.gov/" rel="noopener">USDA FoodData Central</a> (SR Legacy, 2018): valores de los alimentos comunes</li>
@@ -1705,8 +1718,47 @@ $('importFile').addEventListener('change',async e=>{
 });
 
 /* ---------- Pintar todo ---------- */
+/* ---------- Peso saludable: IMC (OMS) y cintura/altura (NICE NG246) ---------- */
+const BMI_ZONES=[[15,18.5,'Bajo peso','#3d7fd1','<18,5'],[18.5,25,'Normal','#2f9e6b','18,5–24,9'],[25,30,'Sobrepeso','#d99a1e','25–29,9'],[30,40,'Obesidad','#cc4f3c','30 o más']];
+/* Último valor del diario hasta el día d; si no hay peso anotado, el del perfil. */
+function lastRecord(field,d){let best=null;for(const k in data.records){const v=data.records[k]?.[field];if(k<=d&&typeof v==='number'&&(!best||k>best.d))best={d:k,v}}return best}
+function weightStatus(d=today()){
+  const p=data.profile;if(!p)return null;
+  const lw=lastRecord('weight',d),w=lw?lw.v:p.weight,h=p.height/100,h2=h*h,bmi=Math.round(w/h2*10)/10;
+  const min=18.5*h2,max=24.9*h2;
+  const o={w,date:lw?lw.d:null,bmi,min,max};
+  o.zone=bmi<18.5?0:bmi<25?1:bmi<30?2:3;
+  o.label=['Bajo peso','Peso normal','Sobrepeso',bmi<35?'Obesidad grado I':bmi<40?'Obesidad grado II':'Obesidad grado III'][o.zone];
+  o.diff=o.zone===0?w-min:o.zone>1?w-max:0;
+  o.main=o.zone===0?'Te faltan unos '+fmt(-o.diff)+' kg para entrar en el peso saludable.':o.zone===1?'Estás dentro del peso saludable para tu altura.':'Te sobran unos '+fmt(o.diff)+' kg para entrar en el peso saludable.';
+  o.range='Para '+fmt(p.height,0)+' cm, el peso saludable va de '+fmt(min)+' a '+fmt(max)+' kg.';
+  o.tip=o.zone===0?(p.goal?'Tienes puesto un déficit del '+p.goal+' %: con bajo peso no conviene. Cambia el objetivo a mantener y consúltalo con tu médico.':'Coméntalo con tu médico, sobre todo si has perdido peso sin buscarlo.')
+    :o.zone===1?(p.goal?'Ya estás en tu peso: si no buscas nada concreto, puedes pasar el objetivo a mantener.':'')
+    :'Primera meta realista: bajar un 5 %, hasta '+fmt(w*.95)+' kg. No hace falta llegar de golpe al peso saludable para notar mejoría.';
+  const lc=lastRecord('waist',d);
+  if(lc&&bmi<35){const r=Math.floor(lc.v/p.height*100+1e-9)/100;o.waist={v:lc.v,d:lc.d,r,ok:r<.5,limit:p.height/2,
+    txt:'Cintura '+fmt(lc.v)+' cm: es el '+fmt(r*100,0)+' % de tu altura. '+(r<.4?'Está por debajo del margen de referencia (40–49 %).':r<.5?'Es menos de la mitad: buena señal, no indica grasa abdominal de más.':r<.6?'Pasa de la mitad: hay algo de grasa abdominal de más. Lo ideal es bajar de '+fmt(p.height/2)+' cm.':'Es bastante más de la mitad: la grasa abdominal es alta. Lo ideal es bajar de '+fmt(p.height/2)+' cm.')}}
+  return o;
+}
+function renderBmi(){
+  const box=$('bmiBox'),o=weightStatus();box.replaceChildren();
+  if(!o){const b=make('button','Completar perfil','btn');b.type='button';b.onclick=()=>document.querySelector('[data-go=perfil]').click();box.append(make('p','Completa tu perfil (altura y peso) y te digo si estás en tu peso, por encima o por debajo.','sub'),b);return}
+  const z=BMI_ZONES[o.zone],top=make('div',undefined,'bmi-top'),n=make('div',undefined,'stat');n.append(document.createTextNode(fmt(o.bmi)+' '),make('small','IMC'));
+  const tag=make('span',o.label,'bmi-tag');tag.style.setProperty('--z',z[3]);top.append(n,tag);
+  const sc=make('div',undefined,'bmi-scale'),bar=make('div',undefined,'bmi-bar'),lb=make('div',undefined,'bmi-lbl');
+  sc.setAttribute('role','img');sc.setAttribute('aria-label','Índice de masa corporal '+fmt(o.bmi)+': '+o.label);
+  /* Cuatro tramos del mismo ancho; la marca se coloca según el valor dentro de su tramo. */
+  BMI_ZONES.forEach(([a,b,t,c,r])=>{const i=make('i');i.style.cssText='flex:1;background:'+c;bar.append(i);const l=make('span');l.style.flex='1';l.append(make('b',t),make('br'),document.createTextNode(r));lb.append(l)});
+  const f=Math.min(Math.max((o.bmi-z[0])/(z[1]-z[0]),.03),.97),mk=make('span',undefined,'bmi-mark');mk.style.left=(o.zone+f)*25+'%';
+  sc.append(bar,mk,lb);
+  const m=make('p',o.main);m.style.cssText='margin:14px 0 4px;font-weight:700';
+  box.append(top,sc,m,make('p',o.range,'sub'));
+  if(o.tip){const t=make('p',o.tip,o.zone===0?'notice warn':'sub');t.style.marginTop='8px';box.append(t)}
+  const c=make('p',o.waist?o.waist.txt:o.bmi<35?'Mídete la cintura y anótala en el Diario: dice más que el IMC sobre la grasa abdominal.':'','sub');c.style.marginTop='8px';if(c.textContent)box.append(c);
+  const s=make('p','Calculado con '+fmt(o.w)+' kg, '+(o.date?'anotados en el Diario el '+o.date.split('-').reverse().join('/'):'el peso de tu perfil')+'. El IMC es orientativo: no distingue músculo de grasa.','sub');s.style.cssText='margin-top:8px;font-size:12.5px';box.append(s);
+}
 function renderAll(){
-  renderDatebars();renderHoy();renderComidas();renderEjercicio();renderEntries();renderFoods();
+  renderDatebars();renderHoy();renderBmi();renderComidas();renderEjercicio();renderEntries();renderFoods();
   const t=targets(today());
   $('profileSummary').textContent=t?'Objetivo base: '+int(targets(null).kcal)+' kcal · '+int(t.prot)+' g de proteína':'Calorías y macros que te tocan';
   $('foodsSummary').textContent=data.foods.length?data.foods.length+(data.foods.length===1?' alimento guardado':' alimentos guardados'):'Tu base de alimentos con sus valores';
@@ -1852,6 +1904,10 @@ async function downloadReport(d=cur){
     const gx=M+CW/1.3;doc.setDrawColor(...TX);doc.setLineWidth(.5);doc.line(gx,y-1.5,gx,y+5.5);font(7.5,false,MU);doc.text('objetivo',gx,y+9,{align:'center'});y+=13;
     para('Cómo se calcula: metabolismo basal '+int(t.bmr)+' kcal (Mifflin-St Jeor) × actividad '+String(p.act).replace('.',',')+' = '+int(t.base)+' kcal'+(t.ex?', más '+int(t.ex)+' kcal netas de deporte':'')+'. Mantenimiento: '+int(R.maint)+' kcal. Con el déficit del '+p.goal+' % el objetivo queda en '+int(t.kcal)+' kcal'+(t.clamped?' (subido hasta el metabolismo basal, que es el mínimo que usa la app)':'')+'.',8.5,MU);
   }
+  const ws=weightStatus(d);
+  if(ws){title('Tu peso');need(8);font(11,true,ws.zone===1?G:OR);doc.text('IMC '+fmt(ws.bmi)+' · '+ws.label,M,y);y+=5.5;
+    para(ws.main+' '+ws.range+(ws.tip?' '+ws.tip:''),9.2);if(ws.waist)para(ws.waist.txt,9.2);
+    para('Calculado con '+fmt(ws.w)+' kg, '+(ws.date?'anotados el '+ws.date.split('-').reverse().join('/'):'el peso del perfil')+'. El IMC no distingue músculo de grasa.',8.5,MU)}
   // Macros
   title('Energía y macronutrientes');
   const cols=[M,M+52,M+82,M+112,M+137,M+CW];
